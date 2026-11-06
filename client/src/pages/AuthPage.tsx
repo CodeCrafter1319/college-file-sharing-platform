@@ -629,7 +629,7 @@ export function AuthPage({ onAuthSuccess, initialRoute }: AuthPageProps) {
           <div className="auth-right-content">
             {/* Brand Header */}
             <div className="auth-form-brand">
-              <Folder size={19} className="auth-form-brand-icon" strokeWidth={2} />
+              <Folder size={20} className="auth-form-brand-icon" strokeWidth={2.2} />
               <span className="auth-form-brand-name">FileShare</span>
             </div>
 
