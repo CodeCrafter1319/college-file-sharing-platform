@@ -6,11 +6,12 @@ import { api, setAuthToken, setUserInfo, User } from "../services/api";
 interface AuthPageProps {
   onAuthSuccess: (user: User) => void;
   initialRoute?: string;
+  onNavigate?: (path: string) => void;
 }
 
 type AuthView = "login" | "register" | "verify" | "forgot" | "reset";
 
-export function AuthPage({ onAuthSuccess, initialRoute }: AuthPageProps) {
+export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPageProps) {
   // Determine initial view from URL path
   const getViewFromPath = (): AuthView => {
     const path = window.location.pathname.toLowerCase();
@@ -58,6 +59,15 @@ export function AuthPage({ onAuthSuccess, initialRoute }: AuthPageProps) {
       reset: "/reset-password",
     };
     window.history.pushState({}, "", pathMap[newView]);
+  };
+
+  // Navigate back to Home (/)
+  const handleBackToHome = () => {
+    if (onNavigate) {
+      onNavigate("/");
+    } else {
+      window.location.href = "/";
+    }
   };
 
   // Sync with browser back/forward buttons
@@ -434,49 +444,103 @@ export function AuthPage({ onAuthSuccess, initialRoute }: AuthPageProps) {
         {/* Subtle curved decorative lines */}
         <svg
           className="auth-deco-lines deco-top-left"
-          viewBox="0 0 380 380"
+          viewBox="0 0 420 420"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
         >
+          <defs>
+            <filter id="corner-glow-tl" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="8" result="blur1" />
+              <feGaussianBlur stdDeviation="3" result="blur2" />
+              <feMerge>
+                <feMergeNode in="blur1" />
+                <feMergeNode in="blur2" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            <linearGradient id="corner-grad-tl" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#FFA654" stopOpacity="0.85" />
+              <stop offset="45%" stopColor="#FF7A1A" stopOpacity="0.75" />
+              <stop offset="80%" stopColor="#E96A10" stopOpacity="0.3" />
+              <stop offset="100%" stopColor="#FF7A1A" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {/* Inner glowing circular arc */}
           <path
-            d="M-20,180 Q100,100 180,-20"
-            stroke="rgba(255, 122, 26, 0.08)"
-            strokeWidth="1"
-            strokeDasharray="4 4"
+            d="M -30 220 A 250 250 0 0 0 220 -30"
+            stroke="url(#corner-grad-tl)"
+            strokeWidth="2.5"
+            filter="url(#corner-glow-tl)"
           />
           <path
-            d="M-40,260 Q140,150 260,-40"
-            stroke="rgba(255, 122, 26, 0.05)"
-            strokeWidth="1"
+            d="M -30 220 A 250 250 0 0 0 220 -30"
+            stroke="#FFE4C4"
+            strokeWidth="0.85"
+            strokeOpacity="0.8"
+          />
+          {/* Outer glowing circular arc */}
+          <path
+            d="M -40 330 A 370 370 0 0 0 330 -40"
+            stroke="url(#corner-grad-tl)"
+            strokeWidth="2"
+            filter="url(#corner-glow-tl)"
           />
           <path
-            d="M-10,340 Q200,200 340,-10"
-            stroke="rgba(233, 106, 16, 0.04)"
-            strokeWidth="1"
+            d="M -40 330 A 370 370 0 0 0 330 -40"
+            stroke="#FFE4C4"
+            strokeWidth="0.7"
+            strokeOpacity="0.65"
           />
         </svg>
 
         <svg
           className="auth-deco-lines deco-bottom-right"
-          viewBox="0 0 380 380"
+          viewBox="0 0 420 420"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
         >
+          <defs>
+            <filter id="corner-glow-br" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="8" result="blur1" />
+              <feGaussianBlur stdDeviation="3" result="blur2" />
+              <feMerge>
+                <feMergeNode in="blur1" />
+                <feMergeNode in="blur2" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            <linearGradient id="corner-grad-br" x1="100%" y1="100%" x2="0%" y2="0%">
+              <stop offset="0%" stopColor="#FFA654" stopOpacity="0.85" />
+              <stop offset="45%" stopColor="#FF7A1A" stopOpacity="0.75" />
+              <stop offset="80%" stopColor="#E96A10" stopOpacity="0.3" />
+              <stop offset="100%" stopColor="#FF7A1A" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {/* Inner glowing circular arc */}
           <path
-            d="M400,200 Q280,280 200,400"
-            stroke="rgba(255, 122, 26, 0.08)"
-            strokeWidth="1"
-            strokeDasharray="4 4"
+            d="M 200 450 A 250 250 0 0 0 450 200"
+            stroke="url(#corner-grad-br)"
+            strokeWidth="2.5"
+            filter="url(#corner-glow-br)"
           />
           <path
-            d="M420,120 Q240,230 120,420"
-            stroke="rgba(255, 122, 26, 0.05)"
-            strokeWidth="1"
+            d="M 200 450 A 250 250 0 0 0 450 200"
+            stroke="#FFE4C4"
+            strokeWidth="0.85"
+            strokeOpacity="0.8"
+          />
+          {/* Outer glowing circular arc */}
+          <path
+            d="M 90 460 A 370 370 0 0 0 460 90"
+            stroke="url(#corner-grad-br)"
+            strokeWidth="2"
+            filter="url(#corner-glow-br)"
           />
           <path
-            d="M390,40 Q180,180 40,390"
-            stroke="rgba(233, 106, 16, 0.04)"
-            strokeWidth="1"
+            d="M 90 460 A 370 370 0 0 0 460 90"
+            stroke="#FFE4C4"
+            strokeWidth="0.7"
+            strokeOpacity="0.65"
           />
         </svg>
 
@@ -485,125 +549,144 @@ export function AuthPage({ onAuthSuccess, initialRoute }: AuthPageProps) {
       </div>
       {/* Two-panel Authentication Container */}
       <div className="auth-two-panel-container">
-        {/* Left Panel — Branding and Visual Artwork */}
+        {/* Continuous wave artwork extending from left across into right background */}
+        <div className="auth-wave-canvas" aria-hidden="true">
+          <svg
+            className="auth-wave-svg"
+            viewBox="0 0 800 680"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            preserveAspectRatio="none"
+          >
+            <defs>
+              <filter id="wave-glow" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="6" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+              <filter id="soft-glow" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="12" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+
+              {/* Ambient warm backgrounds extending toward right */}
+              <radialGradient id="wave-amber-glow" cx="60%" cy="75%" r="65%">
+                <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.22" />
+                <stop offset="42%" stopColor="#C86218" stopOpacity="0.10" />
+                <stop offset="78%" stopColor="#1B140E" stopOpacity="0.02" />
+                <stop offset="100%" stopColor="#0B0B0B" stopOpacity="0" />
+              </radialGradient>
+
+              <radialGradient id="wave-center-glow" cx="22%" cy="45%" r="55%">
+                <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.12" />
+                <stop offset="55%" stopColor="#E96A10" stopOpacity="0.03" />
+                <stop offset="100%" stopColor="#0B0B0B" stopOpacity="0" />
+              </radialGradient>
+
+              {/* Ribbon surface gradients with natural rightward fade */}
+              <linearGradient id="ribbon-grad-top" x1="0%" y1="30%" x2="100%" y2="10%">
+                <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.14" />
+                <stop offset="35%" stopColor="#8C4A1A" stopOpacity="0.20" />
+                <stop offset="65%" stopColor="#4A260F" stopOpacity="0.10" />
+                <stop offset="100%" stopColor="#0B0B0B" stopOpacity="0" />
+              </linearGradient>
+
+              <linearGradient id="ribbon-grad-main" x1="0%" y1="50%" x2="100%" y2="35%">
+                <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.18" />
+                <stop offset="30%" stopColor="#A85718" stopOpacity="0.26" />
+                <stop offset="65%" stopColor="#5E2F0D" stopOpacity="0.14" />
+                <stop offset="100%" stopColor="#0B0B0B" stopOpacity="0" />
+              </linearGradient>
+
+              {/* Line strokes with transparent dissolving right terminals */}
+              <linearGradient id="line-grad-top" x1="0%" y1="40%" x2="100%" y2="15%">
+                <stop offset="0%" stopColor="#E96A10" stopOpacity="0.35" />
+                <stop offset="25%" stopColor="#FF7A1A" stopOpacity="0.95" />
+                <stop offset="55%" stopColor="#FFA654" stopOpacity="1" />
+                <stop offset="78%" stopColor="#FF7A1A" stopOpacity="0.45" />
+                <stop offset="100%" stopColor="#FF7A1A" stopOpacity="0" />
+              </linearGradient>
+
+              <linearGradient id="line-grad-main" x1="0%" y1="60%" x2="100%" y2="35%">
+                <stop offset="0%" stopColor="#E96A10" stopOpacity="0.45" />
+                <stop offset="28%" stopColor="#FF7A1A" stopOpacity="1" />
+                <stop offset="58%" stopColor="#FFA654" stopOpacity="1" />
+                <stop offset="80%" stopColor="#FF7A1A" stopOpacity="0.45" />
+                <stop offset="100%" stopColor="#FF7A1A" stopOpacity="0" />
+              </linearGradient>
+
+              <linearGradient id="line-grad-sub" x1="0%" y1="70%" x2="100%" y2="50%">
+                <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.2" />
+                <stop offset="35%" stopColor="#FF8526" stopOpacity="0.65" />
+                <stop offset="75%" stopColor="#E96A10" stopOpacity="0.2" />
+                <stop offset="100%" stopColor="#E96A10" stopOpacity="0" />
+              </linearGradient>
+
+              {/* Seamless horizontal fade over the right side */}
+              <linearGradient id="wave-edge-dissolve" x1="42%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#111111" stopOpacity="0" />
+                <stop offset="60%" stopColor="#111111" stopOpacity="0.65" />
+                <stop offset="100%" stopColor="#111111" stopOpacity="1" />
+              </linearGradient>
+            </defs>
+
+            {/* Ambient warm backgrounds */}
+            <rect width="100%" height="100%" fill="url(#wave-amber-glow)" />
+            <rect width="100%" height="100%" fill="url(#wave-center-glow)" />
+
+            {/* Ribbon 1: Upper Wave */}
+            <path
+              d="M -20 270 C 160 290, 420 180, 620 110 S 780 70, 820 60 L 820 160 C 720 180, 520 260, 280 340 S 60 360, -20 335 Z"
+              fill="url(#ribbon-grad-top)"
+            />
+            <path
+              d="M -20 270 C 160 290, 420 180, 620 110 S 780 70, 820 60"
+              stroke="url(#line-grad-top)"
+              strokeWidth="2"
+              filter="url(#wave-glow)"
+            />
+
+            {/* Secondary thin trail */}
+            <path
+              d="M -20 325 C 170 345, 430 240, 640 165 S 780 120, 820 110"
+              stroke="rgba(255, 122, 26, 0.45)"
+              strokeWidth="1.2"
+              filter="url(#wave-glow)"
+            />
+
+            {/* Ribbon 2: Main Central Wave */}
+            <path
+              d="M -20 395 C 170 435, 420 335, 640 260 S 780 205, 820 190 L 820 290 C 740 320, 520 420, 320 490 S 60 510, -20 480 Z"
+              fill="url(#ribbon-grad-main)"
+            />
+            <path
+              d="M -20 395 C 170 435, 420 335, 640 260 S 780 205, 820 190"
+              stroke="url(#line-grad-main)"
+              strokeWidth="2.4"
+              filter="url(#wave-glow)"
+            />
+
+            {/* Ribbon 3: Lower Supporting Curve */}
+            <path
+              d="M -20 510 C 180 565, 440 485, 650 395 S 780 330, 820 305"
+              stroke="url(#line-grad-sub)"
+              strokeWidth="1.6"
+              filter="url(#soft-glow)"
+            />
+
+            {/* Seamless edge dissolve */}
+            <rect width="100%" height="100%" fill="url(#wave-edge-dissolve)" />
+          </svg>
+        </div>
+
+        {/* Left Panel — Branding and Visual Text */}
         <div className="auth-panel-left">
           <div className="auth-left-card">
-            {/* Background abstract waves artwork */}
-            <div className="auth-left-art" aria-hidden="true">
-              <svg
-                className="auth-wave-svg"
-                viewBox="0 0 540 680"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                preserveAspectRatio="none"
-              >
-                <defs>
-                  <filter id="wave-glow" x="-20%" y="-20%" width="140%" height="140%">
-                    <feGaussianBlur stdDeviation="5" result="blur" />
-                    <feMerge>
-                      <feMergeNode in="blur" />
-                      <feMergeNode in="SourceGraphic" />
-                    </feMerge>
-                  </filter>
-                  <filter id="soft-glow" x="-20%" y="-20%" width="140%" height="140%">
-                    <feGaussianBlur stdDeviation="9" result="blur" />
-                    <feMerge>
-                      <feMergeNode in="blur" />
-                      <feMergeNode in="SourceGraphic" />
-                    </feMerge>
-                  </filter>
-
-                  <radialGradient id="ambient-underglow" cx="45%" cy="40%" r="48%">
-                    <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.16" />
-                    <stop offset="50%" stopColor="#E96A10" stopOpacity="0.05" />
-                    <stop offset="100%" stopColor="#0D0D0D" stopOpacity="0" />
-                  </radialGradient>
-
-                  <radialGradient id="subtle-leftglow" cx="15%" cy="58%" r="42%">
-                    <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.12" />
-                    <stop offset="60%" stopColor="#FF7A1A" stopOpacity="0.02" />
-                    <stop offset="100%" stopColor="#0D0D0D" stopOpacity="0" />
-                  </radialGradient>
-
-                  <linearGradient id="ribbon-grad-1" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.12" />
-                    <stop offset="50%" stopColor="#E96A10" stopOpacity="0.06" />
-                    <stop offset="100%" stopColor="#0D0D0D" stopOpacity="0.01" />
-                  </linearGradient>
-
-                  <linearGradient id="ribbon-grad-2" x1="0%" y1="0%" x2="100%" y2="80%">
-                    <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.16" />
-                    <stop offset="45%" stopColor="#C86218" stopOpacity="0.08" />
-                    <stop offset="100%" stopColor="#0D0D0D" stopOpacity="0" />
-                  </linearGradient>
-
-                  <linearGradient id="line-grad-1" x1="0%" y1="40%" x2="100%" y2="20%">
-                    <stop offset="0%" stopColor="#E96A10" stopOpacity="0.3" />
-                    <stop offset="35%" stopColor="#FF7A1A" stopOpacity="0.9" />
-                    <stop offset="70%" stopColor="#FFA654" stopOpacity="1" />
-                    <stop offset="100%" stopColor="#FF7A1A" stopOpacity="0.4" />
-                  </linearGradient>
-
-                  <linearGradient id="line-grad-2" x1="0%" y1="60%" x2="100%" y2="35%">
-                    <stop offset="0%" stopColor="#E96A10" stopOpacity="0.25" />
-                    <stop offset="40%" stopColor="#FF7A1A" stopOpacity="0.95" />
-                    <stop offset="75%" stopColor="#FFA654" stopOpacity="0.85" />
-                    <stop offset="100%" stopColor="#E96A10" stopOpacity="0.3" />
-                  </linearGradient>
-
-                  <linearGradient id="line-grad-3" x1="0%" y1="75%" x2="100%" y2="55%">
-                    <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.15" />
-                    <stop offset="45%" stopColor="#FF7A1A" stopOpacity="0.5" />
-                    <stop offset="100%" stopColor="#E96A10" stopOpacity="0.1" />
-                  </linearGradient>
-                </defs>
-
-                {/* Atmospheric lighting under waves */}
-                <rect width="100%" height="100%" fill="url(#ambient-underglow)" />
-                <rect width="100%" height="100%" fill="url(#subtle-leftglow)" />
-
-                {/* Wave Ribbon 1 (Upper ribbon surface) */}
-                <path
-                  d="M -20 280 C 130 330, 360 210, 560 110 L 560 260 C 360 320, 140 410, -20 370 Z"
-                  fill="url(#ribbon-grad-1)"
-                />
-                <path
-                  d="M -20 280 C 130 330, 360 210, 560 110"
-                  stroke="url(#line-grad-1)"
-                  strokeWidth="1.8"
-                  filter="url(#wave-glow)"
-                />
-
-                {/* Wave Ribbon 2 (Main central curved ribbon) */}
-                <path
-                  d="M -20 390 C 140 450, 360 360, 560 260 L 560 410 C 360 490, 140 560, -20 500 Z"
-                  fill="url(#ribbon-grad-2)"
-                />
-                <path
-                  d="M -20 390 C 140 450, 360 360, 560 260"
-                  stroke="url(#line-grad-2)"
-                  strokeWidth="2.2"
-                  filter="url(#wave-glow)"
-                />
-
-                {/* Wave Ribbon 3 (Lower supporting curve) */}
-                <path
-                  d="M -20 520 C 160 580, 370 510, 560 420"
-                  stroke="url(#line-grad-3)"
-                  strokeWidth="1.2"
-                  filter="url(#soft-glow)"
-                />
-
-                {/* Faint accent trail */}
-                <path
-                  d="M -20 210 C 160 240, 380 140, 560 60"
-                  stroke="rgba(255, 122, 26, 0.25)"
-                  strokeWidth="0.75"
-                  strokeDasharray="4 4"
-                />
-              </svg>
-            </div>
-
             {/* Top brand header */}
             <div className="auth-left-brand">
               <span className="auth-brand-pill">COLLEGE FILES</span>
@@ -626,35 +709,40 @@ export function AuthPage({ onAuthSuccess, initialRoute }: AuthPageProps) {
 
         {/* Right Panel — Authentication Form */}
         <div className="auth-panel-right">
+          {/* Back to Home Link in upper-right */}
+          <button
+            type="button"
+            className="auth-back-home-btn"
+            onClick={handleBackToHome}
+            title="Back to Home"
+          >
+            <ArrowLeft size={14} className="back-home-icon" />
+            <span>Back to Home</span>
+          </button>
+
           <div className="auth-right-content">
             {/* Brand Header */}
             <div className="auth-form-brand">
-              <Folder size={20} className="auth-form-brand-icon" strokeWidth={2.2} />
+              <Folder size={20} className="auth-form-brand-icon" strokeWidth={2} />
               <span className="auth-form-brand-name">FileShare</span>
             </div>
 
-            {/* View Headings */}
+            {/* View Headings — Pure white typography */}
             {view === "login" && (
               <div className="auth-form-heading">
-                <h2>
-                  Welcome <span className="accent-orange">Back</span>
-                </h2>
+                <h2>Welcome Back</h2>
                 <p>Enter your email and password to access your account.</p>
               </div>
             )}
             {view === "register" && (
               <div className="auth-form-heading">
-                <h2>
-                  Create <span className="accent-orange">Account</span>
-                </h2>
+                <h2>Create Account</h2>
                 <p>Enter your details to create your college files account.</p>
               </div>
             )}
             {view === "verify" && (
               <div className="auth-form-heading">
-                <h2>
-                  Verify <span className="accent-orange">Email</span>
-                </h2>
+                <h2>Verify Email</h2>
                 <p>
                   Enter the 6-digit confirmation code sent to <strong>{email}</strong>
                 </p>
@@ -662,17 +750,13 @@ export function AuthPage({ onAuthSuccess, initialRoute }: AuthPageProps) {
             )}
             {view === "forgot" && (
               <div className="auth-form-heading">
-                <h2>
-                  Reset <span className="accent-orange">Password</span>
-                </h2>
+                <h2>Reset Password</h2>
                 <p>Enter your account email to receive a password reset code.</p>
               </div>
             )}
             {view === "reset" && (
               <div className="auth-form-heading">
-                <h2>
-                  Set New <span className="accent-orange">Password</span>
-                </h2>
+                <h2>Set New Password</h2>
                 <p>
                   Enter the 6-digit code sent to <strong>{email}</strong>
                 </p>

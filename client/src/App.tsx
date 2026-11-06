@@ -297,7 +297,7 @@ export function AppContent() {
       <>
         <PageLoadingBar active={isPageLoading} />
         <div key={`auth-${normalizedPath}`} className="page-transition-wrap">
-          <AuthPage onAuthSuccess={handleAuthSuccess} />
+          <AuthPage onAuthSuccess={handleAuthSuccess} onNavigate={navigate} />
         </div>
       </>
     );
