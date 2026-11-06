@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { Folder, User as UserIcon, Lock, Eye, EyeOff, Check, X as XIcon, ArrowLeft } from "lucide-react";
 import { Icon } from "../components/Icons";
 import { api, setAuthToken, setUserInfo, User } from "../services/api";
 
@@ -482,454 +483,607 @@ export function AuthPage({ onAuthSuccess, initialRoute }: AuthPageProps) {
         {/* Real cursor-following radial spotlight */}
         <div className="auth-spotlight" ref={spotlightRef} />
       </div>
-      <div className="auth-portal-card">
-        {/* Brand Header */}
-        <div className="auth-portal-header">
-          <div className="auth-brand-logo-badge">
-            <Icon name="folder" size={26} />
-          </div>
-          <h1 className="auth-brand-title">FileShare</h1>
-          <p className="auth-brand-subtitle">
-            Secure, end-to-end collaborative file sharing for study groups & teams
-          </p>
-        </div>
-
-        {/* Top View Switcher (Sign In vs Create Account) */}
-        {(view === "login" || view === "register") && (
-          <div className="auth-nav-tabs">
-            <button
-              type="button"
-              className={`auth-nav-tab ${view === "login" ? "active" : ""}`}
-              onClick={() => switchView("login")}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              className={`auth-nav-tab ${view === "register" ? "active" : ""}`}
-              onClick={() => switchView("register")}
-            >
-              Create Account
-            </button>
-          </div>
-        )}
-
-        {/* Feedback Banners */}
-        {error && (
-          <div className="auth-feedback-banner error">
-            <Icon name="x" size={15} />
-            <span>{error}</span>
-          </div>
-        )}
-        {successMsg && (
-          <div className="auth-feedback-banner success">
-            <Icon name="check" size={15} />
-            <span>{successMsg}</span>
-          </div>
-        )}
-
-        {/* ==============================================================
-            VIEW 1: SIGN IN FORM
-            ============================================================== */}
-        {view === "login" && (
-          <form onSubmit={handleLoginSubmit} className="auth-portal-form">
-            <div className="form-group">
-              <label>Email Address</label>
-              <div className="input-with-icon">
-                <Icon name="user" size={16} className="field-icon" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
-                  autoComplete="email"
-                  autoFocus
-                />
-              </div>
-            </div>
-
-            <div className="form-group">
-              <div className="label-with-action">
-                <label>Password</label>
-                <button
-                  type="button"
-                  className="link-forgot-password"
-                  onClick={() => switchView("forgot")}
-                >
-                  Forgot password?
-                </button>
-              </div>
-              <div className="input-with-icon">
-                <Icon name="shield" size={16} className="field-icon" />
-                <input
-                  type={showPassword ? "text" : "password"}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  autoComplete="current-password"
-                />
-                <button
-                  type="button"
-                  className="password-toggle-btn"
-                  onClick={() => setShowPassword((v) => !v)}
-                  title={showPassword ? "Hide password" : "Show password"}
-                >
-                  <Icon name={showPassword ? "eye" : "lock"} size={16} />
-                </button>
-              </div>
-            </div>
-
-            <div className="auth-options-row">
-              <label className="checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                />
-                <span>Remember this device</span>
-              </label>
-            </div>
-
-            <button type="submit" className="btn-auth-submit" disabled={loading}>
-              {loading ? (
-                <div className="btn-spinner-wrap">
-                  <div className="mini-spinner" />
-                  <span>Signing in...</span>
-                </div>
-              ) : (
-                <span>Sign In to FileShare</span>
-              )}
-            </button>
-
-            <div className="auth-footer-prompt">
-              <span>Don't have an account yet?</span>
-              <button
-                type="button"
-                className="link-switch-action"
-                onClick={() => switchView("register")}
+      {/* Two-panel Authentication Container */}
+      <div className="auth-two-panel-container">
+        {/* Left Panel — Branding and Visual Artwork */}
+        <div className="auth-panel-left">
+          <div className="auth-left-card">
+            {/* Background abstract waves artwork */}
+            <div className="auth-left-art" aria-hidden="true">
+              <svg
+                className="auth-wave-svg"
+                viewBox="0 0 540 680"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                preserveAspectRatio="none"
               >
-                Create Account
-              </button>
-            </div>
-          </form>
-        )}
+                <defs>
+                  <filter id="wave-glow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation="5" result="blur" />
+                    <feMerge>
+                      <feMergeNode in="blur" />
+                      <feMergeNode in="SourceGraphic" />
+                    </feMerge>
+                  </filter>
+                  <filter id="soft-glow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation="9" result="blur" />
+                    <feMerge>
+                      <feMergeNode in="blur" />
+                      <feMergeNode in="SourceGraphic" />
+                    </feMerge>
+                  </filter>
 
-        {/* ==============================================================
-            VIEW 2: CREATE ACCOUNT FORM
-            ============================================================== */}
-        {view === "register" && (
-          <form onSubmit={handleRegisterSubmit} className="auth-portal-form">
-            <div className="form-group">
-              <label>Full Name *</label>
-              <div className="input-with-icon">
-                <Icon name="user" size={16} className="field-icon" />
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Rahul Sharma"
-                  autoComplete="name"
-                  autoFocus
+                  <radialGradient id="ambient-underglow" cx="45%" cy="40%" r="48%">
+                    <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.16" />
+                    <stop offset="50%" stopColor="#E96A10" stopOpacity="0.05" />
+                    <stop offset="100%" stopColor="#0D0D0D" stopOpacity="0" />
+                  </radialGradient>
+
+                  <radialGradient id="subtle-leftglow" cx="15%" cy="58%" r="42%">
+                    <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.12" />
+                    <stop offset="60%" stopColor="#FF7A1A" stopOpacity="0.02" />
+                    <stop offset="100%" stopColor="#0D0D0D" stopOpacity="0" />
+                  </radialGradient>
+
+                  <linearGradient id="ribbon-grad-1" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.12" />
+                    <stop offset="50%" stopColor="#E96A10" stopOpacity="0.06" />
+                    <stop offset="100%" stopColor="#0D0D0D" stopOpacity="0.01" />
+                  </linearGradient>
+
+                  <linearGradient id="ribbon-grad-2" x1="0%" y1="0%" x2="100%" y2="80%">
+                    <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.16" />
+                    <stop offset="45%" stopColor="#C86218" stopOpacity="0.08" />
+                    <stop offset="100%" stopColor="#0D0D0D" stopOpacity="0" />
+                  </linearGradient>
+
+                  <linearGradient id="line-grad-1" x1="0%" y1="40%" x2="100%" y2="20%">
+                    <stop offset="0%" stopColor="#E96A10" stopOpacity="0.3" />
+                    <stop offset="35%" stopColor="#FF7A1A" stopOpacity="0.9" />
+                    <stop offset="70%" stopColor="#FFA654" stopOpacity="1" />
+                    <stop offset="100%" stopColor="#FF7A1A" stopOpacity="0.4" />
+                  </linearGradient>
+
+                  <linearGradient id="line-grad-2" x1="0%" y1="60%" x2="100%" y2="35%">
+                    <stop offset="0%" stopColor="#E96A10" stopOpacity="0.25" />
+                    <stop offset="40%" stopColor="#FF7A1A" stopOpacity="0.95" />
+                    <stop offset="75%" stopColor="#FFA654" stopOpacity="0.85" />
+                    <stop offset="100%" stopColor="#E96A10" stopOpacity="0.3" />
+                  </linearGradient>
+
+                  <linearGradient id="line-grad-3" x1="0%" y1="75%" x2="100%" y2="55%">
+                    <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.15" />
+                    <stop offset="45%" stopColor="#FF7A1A" stopOpacity="0.5" />
+                    <stop offset="100%" stopColor="#E96A10" stopOpacity="0.1" />
+                  </linearGradient>
+                </defs>
+
+                {/* Atmospheric lighting under waves */}
+                <rect width="100%" height="100%" fill="url(#ambient-underglow)" />
+                <rect width="100%" height="100%" fill="url(#subtle-leftglow)" />
+
+                {/* Wave Ribbon 1 (Upper ribbon surface) */}
+                <path
+                  d="M -20 280 C 130 330, 360 210, 560 110 L 560 260 C 360 320, 140 410, -20 370 Z"
+                  fill="url(#ribbon-grad-1)"
                 />
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label>Email Address *</label>
-              <div className="input-with-icon">
-                <Icon name="bell" size={16} className="field-icon" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
-                  autoComplete="email"
+                <path
+                  d="M -20 280 C 130 330, 360 210, 560 110"
+                  stroke="url(#line-grad-1)"
+                  strokeWidth="1.8"
+                  filter="url(#wave-glow)"
                 />
-              </div>
-            </div>
 
-            <div className="form-group">
-              <label>Password *</label>
-              <div className="input-with-icon">
-                <Icon name="shield" size={16} className="field-icon" />
-                <input
-                  type={showPassword ? "text" : "password"}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="At least 8 characters"
-                  autoComplete="new-password"
+                {/* Wave Ribbon 2 (Main central curved ribbon) */}
+                <path
+                  d="M -20 390 C 140 450, 360 360, 560 260 L 560 410 C 360 490, 140 560, -20 500 Z"
+                  fill="url(#ribbon-grad-2)"
                 />
-                <button
-                  type="button"
-                  className="password-toggle-btn"
-                  onClick={() => setShowPassword((v) => !v)}
-                  title={showPassword ? "Hide password" : "Show password"}
-                >
-                  <Icon name={showPassword ? "eye" : "lock"} size={16} />
-                </button>
-              </div>
-
-              {/* Password Strength Indicator */}
-              {password && (
-                <div className="password-strength-container">
-                  <div className="strength-bars">
-                    <span className={`bar ${strength.score >= 1 ? "filled" : ""}`} style={{ backgroundColor: strength.score >= 1 ? strength.color : undefined }} />
-                    <span className={`bar ${strength.score >= 2 ? "filled" : ""}`} style={{ backgroundColor: strength.score >= 2 ? strength.color : undefined }} />
-                    <span className={`bar ${strength.score >= 3 ? "filled" : ""}`} style={{ backgroundColor: strength.score >= 3 ? strength.color : undefined }} />
-                  </div>
-                  <span className="strength-label" style={{ color: strength.color }}>
-                    {strength.label} password
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <div className="form-group">
-              <label>Confirm Password *</label>
-              <div className="input-with-icon">
-                <Icon name="shield" size={16} className="field-icon" />
-                <input
-                  type={showConfirmPassword ? "text" : "password"}
-                  required
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter password"
-                  autoComplete="new-password"
+                <path
+                  d="M -20 390 C 140 450, 360 360, 560 260"
+                  stroke="url(#line-grad-2)"
+                  strokeWidth="2.2"
+                  filter="url(#wave-glow)"
                 />
-                <button
-                  type="button"
-                  className="password-toggle-btn"
-                  onClick={() => setShowConfirmPassword((v) => !v)}
-                  title={showConfirmPassword ? "Hide password" : "Show password"}
-                >
-                  <Icon name={showConfirmPassword ? "eye" : "lock"} size={16} />
-                </button>
-              </div>
+
+                {/* Wave Ribbon 3 (Lower supporting curve) */}
+                <path
+                  d="M -20 520 C 160 580, 370 510, 560 420"
+                  stroke="url(#line-grad-3)"
+                  strokeWidth="1.2"
+                  filter="url(#soft-glow)"
+                />
+
+                {/* Faint accent trail */}
+                <path
+                  d="M -20 210 C 160 240, 380 140, 560 60"
+                  stroke="rgba(255, 122, 26, 0.25)"
+                  strokeWidth="0.75"
+                  strokeDasharray="4 4"
+                />
+              </svg>
             </div>
 
-            <button type="submit" className="btn-auth-submit" disabled={loading}>
-              {loading ? (
-                <div className="btn-spinner-wrap">
-                  <div className="mini-spinner" />
-                  <span>Creating account...</span>
-                </div>
-              ) : (
-                <span>Create Account & Verify</span>
-              )}
-            </button>
-
-            <div className="auth-footer-prompt">
-              <span>Already registered?</span>
-              <button
-                type="button"
-                className="link-switch-action"
-                onClick={() => switchView("login")}
-              >
-                Sign In
-              </button>
+            {/* Top brand header */}
+            <div className="auth-left-brand">
+              <span className="auth-brand-pill">COLLEGE FILES</span>
+              <span className="auth-brand-line" />
             </div>
-          </form>
-        )}
 
-        {/* ==============================================================
-            VIEW 3: EMAIL OTP VERIFICATION
-            ============================================================== */}
-        {view === "verify" && (
-          <form onSubmit={handleVerifySubmit} className="auth-portal-form">
-            <div className="verify-instructions-box">
-              <div className="verify-icon-wrap">
-                <Icon name="shield" size={24} />
-              </div>
-              <h3>Verify Your Email</h3>
-              <p>
-                We've sent a 6-digit confirmation code to:
-                <br />
-                <strong>{email}</strong>
+            {/* Bottom Headline & Text */}
+            <div className="auth-left-content">
+              <h1 className="auth-left-headline">
+                <span>Share.</span>
+                <span>Collaborate.</span>
+                <span className="accent-orange">Grow.</span>
+              </h1>
+              <p className="auth-left-subtext">
+                A secure space for your study materials, projects, and college resources.
               </p>
             </div>
+          </div>
+        </div>
 
-            <div className="otp-inputs-grid" onPaste={handleOtpPaste}>
-              {otp.map((digit, i) => (
-                <input
-                  key={i}
-                  ref={(el) => {
-                    otpInputsRef.current[i] = el;
-                  }}
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={1}
-                  value={digit}
-                  onChange={(e) => handleOtpChange(i, e.target.value)}
-                  onKeyDown={(e) => handleOtpKeyDown(i, e)}
-                  className="otp-digit-box"
-                  autoFocus={i === 0}
-                />
-              ))}
+        {/* Right Panel — Authentication Form */}
+        <div className="auth-panel-right">
+          <div className="auth-right-content">
+            {/* Brand Header */}
+            <div className="auth-form-brand">
+              <Folder size={19} className="auth-form-brand-icon" strokeWidth={2} />
+              <span className="auth-form-brand-name">FileShare</span>
             </div>
 
-            <button
-              type="submit"
-              className="btn-auth-submit"
-              disabled={loading || otp.join("").length !== 6}
-            >
-              {loading ? (
-                <div className="btn-spinner-wrap">
-                  <div className="mini-spinner" />
-                  <span>Verifying code...</span>
+            {/* View Headings */}
+            {view === "login" && (
+              <div className="auth-form-heading">
+                <h2>
+                  Welcome <span className="accent-orange">Back</span>
+                </h2>
+                <p>Enter your email and password to access your account.</p>
+              </div>
+            )}
+            {view === "register" && (
+              <div className="auth-form-heading">
+                <h2>
+                  Create <span className="accent-orange">Account</span>
+                </h2>
+                <p>Enter your details to create your college files account.</p>
+              </div>
+            )}
+            {view === "verify" && (
+              <div className="auth-form-heading">
+                <h2>
+                  Verify <span className="accent-orange">Email</span>
+                </h2>
+                <p>
+                  Enter the 6-digit confirmation code sent to <strong>{email}</strong>
+                </p>
+              </div>
+            )}
+            {view === "forgot" && (
+              <div className="auth-form-heading">
+                <h2>
+                  Reset <span className="accent-orange">Password</span>
+                </h2>
+                <p>Enter your account email to receive a password reset code.</p>
+              </div>
+            )}
+            {view === "reset" && (
+              <div className="auth-form-heading">
+                <h2>
+                  Set New <span className="accent-orange">Password</span>
+                </h2>
+                <p>
+                  Enter the 6-digit code sent to <strong>{email}</strong>
+                </p>
+              </div>
+            )}
+
+            {/* Feedback Banners */}
+            {error && (
+              <div className="auth-feedback-banner error">
+                <XIcon size={15} />
+                <span>{error}</span>
+              </div>
+            )}
+            {successMsg && (
+              <div className="auth-feedback-banner success">
+                <Check size={15} />
+                <span>{successMsg}</span>
+              </div>
+            )}
+
+            {/* VIEW 1: SIGN IN FORM */}
+            {view === "login" && (
+              <form onSubmit={handleLoginSubmit} className="auth-portal-form">
+                <div className="form-group">
+                  <label>Email</label>
+                  <div className="input-with-icon">
+                    <UserIcon size={16} className="field-icon" />
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="Enter your email"
+                      autoComplete="email"
+                      autoFocus
+                    />
+                  </div>
                 </div>
-              ) : (
-                <span>Verify & Sign In</span>
-              )}
-            </button>
 
-            <div className="resend-otp-row">
-              {resendCooldown > 0 ? (
-                <span className="resend-countdown-text">
-                  Resend code in <strong>{resendCooldown}s</strong>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="btn-resend-otp"
-                  onClick={handleResendOtp}
-                >
-                  Resend Verification Code
+                <div className="form-group">
+                  <label>Password</label>
+                  <div className="input-with-icon">
+                    <Lock size={16} className="field-icon" />
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter your password"
+                      autoComplete="current-password"
+                    />
+                    <button
+                      type="button"
+                      className="password-toggle-btn"
+                      onClick={() => setShowPassword((v) => !v)}
+                      title={showPassword ? "Hide password" : "Show password"}
+                    >
+                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="auth-forgot-row">
+                  <button
+                    type="button"
+                    className="link-forgot-password"
+                    onClick={() => switchView("forgot")}
+                  >
+                    Forgot Password?
+                  </button>
+                </div>
+
+                <div className="auth-remember-row">
+                  <label className="checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                    />
+                    <span>Remember me</span>
+                  </label>
+                </div>
+
+                <button type="submit" className="btn-auth-submit" disabled={loading}>
+                  {loading ? (
+                    <div className="btn-spinner-wrap">
+                      <div className="mini-spinner" />
+                      <span>Signing in...</span>
+                    </div>
+                  ) : (
+                    <span>Sign In</span>
+                  )}
                 </button>
-              )}
-            </div>
 
-            <div className="auth-footer-prompt">
-              <button
-                type="button"
-                className="link-back-action"
-                onClick={() => switchView("register")}
-              >
-                ← Change Email or Register Again
-              </button>
-            </div>
-          </form>
-        )}
+                <div className="auth-footer-prompt">
+                  <span>Don't have an account?</span>
+                  <button
+                    type="button"
+                    className="link-switch-action"
+                    onClick={() => switchView("register")}
+                  >
+                    Sign Up
+                  </button>
+                </div>
+              </form>
+            )}
 
-        {/* ==============================================================
-            VIEW 4: FORGOT PASSWORD REQUEST
-            ============================================================== */}
-        {view === "forgot" && (
-          <form onSubmit={handleForgotSubmit} className="auth-portal-form">
-            <div className="verify-instructions-box">
-              <div className="verify-icon-wrap">
-                <Icon name="link" size={22} />
-              </div>
-              <h3>Reset Your Password</h3>
-              <p>Enter your account email to receive a 6-digit password reset code.</p>
-            </div>
+            {/* VIEW 2: CREATE ACCOUNT FORM */}
+            {view === "register" && (
+              <form onSubmit={handleRegisterSubmit} className="auth-portal-form">
+                <div className="form-group">
+                  <label>Full Name</label>
+                  <div className="input-with-icon">
+                    <UserIcon size={16} className="field-icon" />
+                    <input
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Enter your full name"
+                      autoComplete="name"
+                      autoFocus
+                    />
+                  </div>
+                </div>
 
-            <div className="form-group">
-              <label>Account Email</label>
-              <div className="input-with-icon">
-                <Icon name="user" size={16} className="field-icon" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
-                  autoFocus
-                />
-              </div>
-            </div>
+                <div className="form-group">
+                  <label>Email</label>
+                  <div className="input-with-icon">
+                    <UserIcon size={16} className="field-icon" />
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="Enter your email"
+                      autoComplete="email"
+                    />
+                  </div>
+                </div>
 
-            <button type="submit" className="btn-auth-submit" disabled={loading}>
-              {loading ? "Sending reset code..." : "Send Reset Code"}
-            </button>
+                <div className="form-group">
+                  <label>Password</label>
+                  <div className="input-with-icon">
+                    <Lock size={16} className="field-icon" />
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="At least 8 characters"
+                      autoComplete="new-password"
+                    />
+                    <button
+                      type="button"
+                      className="password-toggle-btn"
+                      onClick={() => setShowPassword((v) => !v)}
+                      title={showPassword ? "Hide password" : "Show password"}
+                    >
+                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
 
-            <div className="auth-footer-prompt">
-              <button
-                type="button"
-                className="link-back-action"
-                onClick={() => switchView("login")}
-              >
-                ← Back to Sign In
-              </button>
-            </div>
-          </form>
-        )}
+                  {/* Password Strength Indicator */}
+                  {password && (
+                    <div className="password-strength-container">
+                      <div className="strength-bars">
+                        <span
+                          className={`bar ${strength.score >= 1 ? "filled" : ""}`}
+                          style={{ backgroundColor: strength.score >= 1 ? strength.color : undefined }}
+                        />
+                        <span
+                          className={`bar ${strength.score >= 2 ? "filled" : ""}`}
+                          style={{ backgroundColor: strength.score >= 2 ? strength.color : undefined }}
+                        />
+                        <span
+                          className={`bar ${strength.score >= 3 ? "filled" : ""}`}
+                          style={{ backgroundColor: strength.score >= 3 ? strength.color : undefined }}
+                        />
+                      </div>
+                      <span className="strength-label" style={{ color: strength.color }}>
+                        {strength.label} password
+                      </span>
+                    </div>
+                  )}
+                </div>
 
-        {/* ==============================================================
-            VIEW 5: ENTER RESET CODE & SET NEW PASSWORD
-            ============================================================== */}
-        {view === "reset" && (
-          <form onSubmit={handleResetSubmit} className="auth-portal-form">
-            <div className="verify-instructions-box">
-              <div className="verify-icon-wrap">
-                <Icon name="shield" size={22} />
-              </div>
-              <h3>Set New Password</h3>
-              <p>Enter the 6-digit code sent to <strong>{email}</strong></p>
-            </div>
+                <div className="form-group">
+                  <label>Confirm Password</label>
+                  <div className="input-with-icon">
+                    <Lock size={16} className="field-icon" />
+                    <input
+                      type={showConfirmPassword ? "text" : "password"}
+                      required
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Re-enter your password"
+                      autoComplete="new-password"
+                    />
+                    <button
+                      type="button"
+                      className="password-toggle-btn"
+                      onClick={() => setShowConfirmPassword((v) => !v)}
+                      title={showConfirmPassword ? "Hide password" : "Show password"}
+                    >
+                      {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </div>
 
-            <div className="otp-inputs-grid" onPaste={handleOtpPaste}>
-              {otp.map((digit, i) => (
-                <input
-                  key={i}
-                  ref={(el) => {
-                    otpInputsRef.current[i] = el;
-                  }}
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={1}
-                  value={digit}
-                  onChange={(e) => handleOtpChange(i, e.target.value)}
-                  onKeyDown={(e) => handleOtpKeyDown(i, e)}
-                  className="otp-digit-box"
-                />
-              ))}
-            </div>
-
-            <div className="form-group" style={{ marginTop: 14 }}>
-              <label>New Password</label>
-              <div className="input-with-icon">
-                <Icon name="shield" size={16} className="field-icon" />
-                <input
-                  type={showPassword ? "text" : "password"}
-                  required
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="At least 8 characters"
-                />
-                <button
-                  type="button"
-                  className="password-toggle-btn"
-                  onClick={() => setShowPassword((v) => !v)}
-                >
-                  <Icon name={showPassword ? "eye" : "lock"} size={16} />
+                <button type="submit" className="btn-auth-submit" disabled={loading}>
+                  {loading ? (
+                    <div className="btn-spinner-wrap">
+                      <div className="mini-spinner" />
+                      <span>Creating account...</span>
+                    </div>
+                  ) : (
+                    <span>Create Account</span>
+                  )}
                 </button>
-              </div>
-            </div>
 
-            <button
-              type="submit"
-              className="btn-auth-submit"
-              disabled={loading || otp.join("").length !== 6 || !newPassword}
-            >
-              {loading ? "Updating password..." : "Reset Password & Sign In"}
-            </button>
+                <div className="auth-footer-prompt">
+                  <span>Already have an account?</span>
+                  <button
+                    type="button"
+                    className="link-switch-action"
+                    onClick={() => switchView("login")}
+                  >
+                    Sign In
+                  </button>
+                </div>
+              </form>
+            )}
 
-            <div className="auth-footer-prompt">
-              <button
-                type="button"
-                className="link-back-action"
-                onClick={() => switchView("login")}
-              >
-                ← Back to Sign In
-              </button>
-            </div>
-          </form>
-        )}
+            {/* VIEW 3: EMAIL OTP VERIFICATION */}
+            {view === "verify" && (
+              <form onSubmit={handleVerifySubmit} className="auth-portal-form">
+                <div className="otp-inputs-grid" onPaste={handleOtpPaste}>
+                  {otp.map((digit, i) => (
+                    <input
+                      key={i}
+                      ref={(el) => {
+                        otpInputsRef.current[i] = el;
+                      }}
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={1}
+                      value={digit}
+                      onChange={(e) => handleOtpChange(i, e.target.value)}
+                      onKeyDown={(e) => handleOtpKeyDown(i, e)}
+                      className="otp-digit-box"
+                      autoFocus={i === 0}
+                    />
+                  ))}
+                </div>
+
+                <button
+                  type="submit"
+                  className="btn-auth-submit"
+                  disabled={loading || otp.join("").length !== 6}
+                >
+                  {loading ? (
+                    <div className="btn-spinner-wrap">
+                      <div className="mini-spinner" />
+                      <span>Verifying code...</span>
+                    </div>
+                  ) : (
+                    <span>Verify & Sign In</span>
+                  )}
+                </button>
+
+                <div className="resend-otp-row">
+                  {resendCooldown > 0 ? (
+                    <span className="resend-countdown-text">
+                      Resend code in <strong>{resendCooldown}s</strong>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-resend-otp"
+                      onClick={handleResendOtp}
+                    >
+                      Resend Verification Code
+                    </button>
+                  )}
+                </div>
+
+                <div className="auth-footer-prompt">
+                  <button
+                    type="button"
+                    className="link-back-action"
+                    onClick={() => switchView("register")}
+                  >
+                    ← Change Email or Register Again
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* VIEW 4: FORGOT PASSWORD */}
+            {view === "forgot" && (
+              <form onSubmit={handleForgotSubmit} className="auth-portal-form">
+                <div className="form-group">
+                  <label>Email</label>
+                  <div className="input-with-icon">
+                    <UserIcon size={16} className="field-icon" />
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="Enter your email"
+                      autoFocus
+                    />
+                  </div>
+                </div>
+
+                <button type="submit" className="btn-auth-submit" disabled={loading}>
+                  {loading ? (
+                    <div className="btn-spinner-wrap">
+                      <div className="mini-spinner" />
+                      <span>Sending reset code...</span>
+                    </div>
+                  ) : (
+                    <span>Send Reset Code</span>
+                  )}
+                </button>
+
+                <div className="auth-footer-prompt">
+                  <button
+                    type="button"
+                    className="link-back-action"
+                    onClick={() => switchView("login")}
+                  >
+                    ← Back to Sign In
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* VIEW 5: RESET PASSWORD */}
+            {view === "reset" && (
+              <form onSubmit={handleResetSubmit} className="auth-portal-form">
+                <div className="otp-inputs-grid" onPaste={handleOtpPaste}>
+                  {otp.map((digit, i) => (
+                    <input
+                      key={i}
+                      ref={(el) => {
+                        otpInputsRef.current[i] = el;
+                      }}
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={1}
+                      value={digit}
+                      onChange={(e) => handleOtpChange(i, e.target.value)}
+                      onKeyDown={(e) => handleOtpKeyDown(i, e)}
+                      className="otp-digit-box"
+                    />
+                  ))}
+                </div>
+
+                <div className="form-group" style={{ marginTop: 14 }}>
+                  <label>New Password</label>
+                  <div className="input-with-icon">
+                    <Lock size={16} className="field-icon" />
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="At least 8 characters"
+                    />
+                    <button
+                      type="button"
+                      className="password-toggle-btn"
+                      onClick={() => setShowPassword((v) => !v)}
+                      title={showPassword ? "Hide password" : "Show password"}
+                    >
+                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="btn-auth-submit"
+                  disabled={loading || otp.join("").length !== 6 || !newPassword}
+                >
+                  {loading ? (
+                    <div className="btn-spinner-wrap">
+                      <div className="mini-spinner" />
+                      <span>Updating password...</span>
+                    </div>
+                  ) : (
+                    <span>Reset Password & Sign In</span>
+                  )}
+                </button>
+
+                <div className="auth-footer-prompt">
+                  <button
+                    type="button"
+                    className="link-back-action"
+                    onClick={() => switchView("login")}
+                  >
+                    ← Back to Sign In
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );
