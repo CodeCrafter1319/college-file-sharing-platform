@@ -2617,17 +2617,128 @@ button {
    7. PROPER AUTHENTICATION & VERIFICATION PORTAL
    ============================================================== */
 .auth-portal-wrapper {
+  position: relative;
   min-height: 100vh;
   width: 100vw;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: #0D0D0D;
+  background-color: #0B0B0B;
+  background-image: radial-gradient(circle at 50% 50%, #0F0F0F 0%, #0B0B0B 100%);
+  overflow-x: hidden;
   overflow-y: auto;
 }
 
+/* Background Atmospheric Ambience */
+.auth-ambient-bg {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+  user-select: none;
+}
+
+/* Subtle corner glows */
+.auth-corner-glow {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 50%;
+  filter: blur(60px);
+}
+
+.auth-corner-glow.glow-top-left {
+  top: -120px;
+  left: -120px;
+  width: 580px;
+  height: 580px;
+  background: radial-gradient(
+    circle,
+    rgba(255, 122, 26, 0.08) 0%,
+    rgba(233, 106, 16, 0.04) 35%,
+    rgba(15, 15, 15, 0.01) 65%,
+    transparent 80%
+  );
+}
+
+.auth-corner-glow.glow-bottom-right {
+  bottom: -140px;
+  right: -140px;
+  width: 620px;
+  height: 620px;
+  background: radial-gradient(
+    circle,
+    rgba(233, 106, 16, 0.07) 0%,
+    rgba(255, 122, 26, 0.03) 35%,
+    rgba(15, 15, 15, 0.01) 65%,
+    transparent 80%
+  );
+}
+
+/* Subtle curved decorative lines */
+.auth-deco-lines {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0.7;
+}
+
+.auth-deco-lines.deco-top-left {
+  top: 0;
+  left: 0;
+  width: 380px;
+  height: 380px;
+}
+
+.auth-deco-lines.deco-bottom-right {
+  bottom: 0;
+  right: 0;
+  width: 380px;
+  height: 380px;
+}
+
+/* Real cursor-following radial spotlight */
+.auth-spotlight {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 300px;
+  height: 300px;
+  margin-top: -150px;
+  margin-left: -150px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 1;
+  background: radial-gradient(
+    circle,
+    rgba(255, 122, 26, 0.12) 0%,
+    rgba(255, 122, 26, 0.06) 35%,
+    rgba(233, 106, 16, 0.02) 65%,
+    transparent 78%
+  );
+  transform: translate3d(var(--spotlight-x, -9999px), var(--spotlight-y, -9999px), 0);
+  will-change: transform;
+  opacity: var(--spotlight-opacity, 0);
+  transition: opacity 0.35s ease;
+}
+
+/* Mobile & Touch Responsive: Disable spotlight on touch devices */
+@media (hover: none), (pointer: coarse) {
+  .auth-spotlight {
+    display: none !important;
+  }
+}
+
+/* Accessibility: Respect Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  .auth-spotlight {
+    display: none !important;
+  }
+}
+
 .auth-portal-card {
+  position: relative;
+  z-index: 2;
   width: 100%;
   max-width: 440px;
   background: #141414;

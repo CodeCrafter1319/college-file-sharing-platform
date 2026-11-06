@@ -77,6 +77,102 @@ export function AuthPage({ onAuthSuccess, initialRoute }: AuthPageProps) {
     return () => clearInterval(timer);
   }, [resendCooldown]);
 
+  // Real cursor-following radial spotlight with smooth interpolation (lerp)
+  const spotlightRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // Respect accessibility: prefers-reduced-motion
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Check if device supports fine hover pointer (disables on mobile/tablets)
+    const hasFinePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+    if (!hasFinePointer || prefersReducedMotion) return;
+
+    const spotlight = spotlightRef.current;
+    if (!spotlight) return;
+
+    let targetX = -500;
+    let targetY = -500;
+    let currentX = -500;
+    let currentY = -500;
+    let rafId: number | null = null;
+    let isMoving = false;
+    let hasEntered = false;
+
+    const animate = () => {
+      // Smooth following factor (0.12 provides soft atmospheric motion)
+      const ease = 0.12;
+      const dx = targetX - currentX;
+      const dy = targetY - currentY;
+
+      currentX += dx * ease;
+      currentY += dy * ease;
+
+      if (spotlight) {
+        spotlight.style.setProperty("--spotlight-x", `${currentX.toFixed(1)}px`);
+        spotlight.style.setProperty("--spotlight-y", `${currentY.toFixed(1)}px`);
+      }
+
+      if (Math.abs(dx) > 0.15 || Math.abs(dy) > 0.15) {
+        rafId = requestAnimationFrame(animate);
+      } else {
+        isMoving = false;
+        rafId = null;
+      }
+    };
+
+    const handleMouseMove = (e: MouseEvent) => {
+      targetX = e.clientX;
+      targetY = e.clientY;
+
+      if (!hasEntered) {
+        hasEntered = true;
+        currentX = targetX;
+        currentY = targetY;
+        spotlight.style.setProperty("--spotlight-x", `${currentX.toFixed(1)}px`);
+        spotlight.style.setProperty("--spotlight-y", `${currentY.toFixed(1)}px`);
+        spotlight.style.setProperty("--spotlight-opacity", "1");
+      }
+
+      if (!isMoving) {
+        isMoving = true;
+        rafId = requestAnimationFrame(animate);
+      }
+    };
+
+    const handleMouseLeave = () => {
+      hasEntered = false;
+      if (spotlight) {
+        spotlight.style.setProperty("--spotlight-opacity", "0");
+      }
+    };
+
+    const handleMouseEnter = (e: MouseEvent) => {
+      targetX = e.clientX;
+      targetY = e.clientY;
+      currentX = targetX;
+      currentY = targetY;
+      if (spotlight) {
+        spotlight.style.setProperty("--spotlight-x", `${currentX.toFixed(1)}px`);
+        spotlight.style.setProperty("--spotlight-y", `${currentY.toFixed(1)}px`);
+        spotlight.style.setProperty("--spotlight-opacity", "1");
+      }
+    };
+
+    window.addEventListener("mousemove", handleMouseMove, { passive: true });
+    document.addEventListener("mouseleave", handleMouseLeave);
+    document.addEventListener("mouseenter", handleMouseEnter);
+
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      document.removeEventListener("mouseleave", handleMouseLeave);
+      document.removeEventListener("mouseenter", handleMouseEnter);
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+      }
+    };
+  }, []);
+
   // Password strength check
   const getPasswordStrength = (pwd: string) => {
     if (!pwd) return { score: 0, label: "Empty", color: "#64748B" };
@@ -328,6 +424,64 @@ export function AuthPage({ onAuthSuccess, initialRoute }: AuthPageProps) {
 
   return (
     <div className="auth-portal-wrapper">
+      {/* Subtle atmospheric orange lighting and cursor spotlight */}
+      <div className="auth-ambient-bg" aria-hidden="true">
+        {/* Soft corner radial glow */}
+        <div className="auth-corner-glow glow-top-left" />
+        <div className="auth-corner-glow glow-bottom-right" />
+
+        {/* Subtle curved decorative lines */}
+        <svg
+          className="auth-deco-lines deco-top-left"
+          viewBox="0 0 380 380"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M-20,180 Q100,100 180,-20"
+            stroke="rgba(255, 122, 26, 0.08)"
+            strokeWidth="1"
+            strokeDasharray="4 4"
+          />
+          <path
+            d="M-40,260 Q140,150 260,-40"
+            stroke="rgba(255, 122, 26, 0.05)"
+            strokeWidth="1"
+          />
+          <path
+            d="M-10,340 Q200,200 340,-10"
+            stroke="rgba(233, 106, 16, 0.04)"
+            strokeWidth="1"
+          />
+        </svg>
+
+        <svg
+          className="auth-deco-lines deco-bottom-right"
+          viewBox="0 0 380 380"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M400,200 Q280,280 200,400"
+            stroke="rgba(255, 122, 26, 0.08)"
+            strokeWidth="1"
+            strokeDasharray="4 4"
+          />
+          <path
+            d="M420,120 Q240,230 120,420"
+            stroke="rgba(255, 122, 26, 0.05)"
+            strokeWidth="1"
+          />
+          <path
+            d="M390,40 Q180,180 40,390"
+            stroke="rgba(233, 106, 16, 0.04)"
+            strokeWidth="1"
+          />
+        </svg>
+
+        {/* Real cursor-following radial spotlight */}
+        <div className="auth-spotlight" ref={spotlightRef} />
+      </div>
       <div className="auth-portal-card">
         {/* Brand Header */}
         <div className="auth-portal-header">
