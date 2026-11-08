@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Folder, User as UserIcon, Lock, Eye, EyeOff, Check, X as XIcon, ArrowLeft, Mail } from "lucide-react";
+import { User as UserIcon, Lock, Eye, EyeOff, Check, X as XIcon, ArrowLeft, Mail } from "lucide-react";
 import { Icon } from "../components/Icons";
 import { api, setAuthToken, setUserInfo, User } from "../services/api";
 
@@ -801,23 +801,15 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
               <span className="auth-brand-line" />
             </div>
 
-            {/* Brand Header */}
-            <div className="auth-form-brand">
-              <Folder size={20} className="auth-form-brand-icon" strokeWidth={2} />
-              <span className="auth-form-brand-name">FileShare</span>
-            </div>
-
             {/* View Headings — Pure white typography */}
             {view === "login" && (
               <div className="auth-form-heading">
                 <h2>Welcome Back</h2>
-                <p>Enter your email and password to access your account.</p>
               </div>
             )}
             {view === "register" && (
               <div className="auth-form-heading">
                 <h2>Create Account</h2>
-                <p>Join College Files and get access to study resources, projects, and more.</p>
               </div>
             )}
             {view === "verify" && (
