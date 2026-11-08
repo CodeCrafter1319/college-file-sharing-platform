@@ -2669,8 +2669,8 @@ button {
 .auth-corner-glow.glow-top-left {
   top: -100px;
   left: -100px;
-  width: 540px;
-  height: 540px;
+  width: 500px;
+  height: 500px;
   background: radial-gradient(
     circle,
     rgba(255, 122, 26, 0.18) 0%,
@@ -2683,12 +2683,12 @@ button {
 .auth-corner-glow.glow-bottom-right {
   bottom: -100px;
   right: -100px;
-  width: 560px;
-  height: 560px;
+  width: 520px;
+  height: 520px;
   background: radial-gradient(
     circle,
-    rgba(233, 106, 16, 0.18) 0%,
-    rgba(255, 122, 26, 0.08) 40%,
+    rgba(255, 122, 26, 0.18) 0%,
+    rgba(233, 106, 16, 0.08) 40%,
     rgba(15, 15, 15, 0.02) 65%,
     transparent 75%
   );
@@ -2787,19 +2787,19 @@ button {
   -webkit-mask-image: linear-gradient(
     to right,
     black 0%,
-    black 38%,
-    rgba(0, 0, 0, 0.9) 52%,
-    rgba(0, 0, 0, 0.52) 68%,
-    rgba(0, 0, 0, 0.16) 84%,
+    black 46%,
+    rgba(0, 0, 0, 0.94) 56%,
+    rgba(0, 0, 0, 0.60) 72%,
+    rgba(0, 0, 0, 0.18) 88%,
     transparent 100%
   );
   mask-image: linear-gradient(
     to right,
     black 0%,
-    black 38%,
-    rgba(0, 0, 0, 0.9) 52%,
-    rgba(0, 0, 0, 0.52) 68%,
-    rgba(0, 0, 0, 0.16) 84%,
+    black 46%,
+    rgba(0, 0, 0, 0.94) 56%,
+    rgba(0, 0, 0, 0.60) 72%,
+    rgba(0, 0, 0, 0.18) 88%,
     transparent 100%
   );
 }

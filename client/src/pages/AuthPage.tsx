@@ -581,130 +581,182 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
             preserveAspectRatio="none"
           >
             <defs>
-              <filter id="wave-glow" x="-30%" y="-30%" width="160%" height="160%">
-                <feGaussianBlur stdDeviation="6" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
+              {/* Controlled curve-specific Gaussian blur filters */}
+              <filter id="curve-blur-wide" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="8" />
               </filter>
-              <filter id="soft-glow" x="-30%" y="-30%" width="160%" height="160%">
-                <feGaussianBlur stdDeviation="12" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
+              <filter id="curve-blur-mid" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="3.5" />
+              </filter>
+              <filter id="curve-blur-tight" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="1.5" />
               </filter>
 
-              {/* Ambient warm backgrounds extending toward right */}
-              <radialGradient id="wave-amber-glow" cx="60%" cy="75%" r="65%">
-                <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.22" />
-                <stop offset="42%" stopColor="#C86218" stopOpacity="0.10" />
-                <stop offset="78%" stopColor="#1B140E" stopOpacity="0.02" />
-                <stop offset="100%" stopColor="#0B0B0B" stopOpacity="0" />
-              </radialGradient>
-
-              <radialGradient id="wave-center-glow" cx="22%" cy="45%" r="55%">
-                <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.12" />
-                <stop offset="55%" stopColor="#E96A10" stopOpacity="0.03" />
-                <stop offset="100%" stopColor="#0B0B0B" stopOpacity="0" />
-              </radialGradient>
-
-              {/* Ribbon surface gradients with natural rightward fade */}
-              <linearGradient id="ribbon-grad-top" x1="0%" y1="30%" x2="100%" y2="10%">
-                <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.14" />
-                <stop offset="35%" stopColor="#8C4A1A" stopOpacity="0.20" />
-                <stop offset="65%" stopColor="#4A260F" stopOpacity="0.10" />
-                <stop offset="100%" stopColor="#0B0B0B" stopOpacity="0" />
-              </linearGradient>
-
-              <linearGradient id="ribbon-grad-main" x1="0%" y1="50%" x2="100%" y2="35%">
-                <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.18" />
-                <stop offset="30%" stopColor="#A85718" stopOpacity="0.26" />
-                <stop offset="65%" stopColor="#5E2F0D" stopOpacity="0.14" />
-                <stop offset="100%" stopColor="#0B0B0B" stopOpacity="0" />
-              </linearGradient>
-
-              {/* Line strokes with transparent dissolving right terminals */}
+              {/* Luminous Warm Orange Stroke Gradients (pure vibrant orange: #FF7A1A to #FF8A24) */}
               <linearGradient id="line-grad-top" x1="0%" y1="40%" x2="100%" y2="15%">
-                <stop offset="0%" stopColor="#E96A10" stopOpacity="0.35" />
-                <stop offset="25%" stopColor="#FF7A1A" stopOpacity="0.95" />
-                <stop offset="55%" stopColor="#FFA654" stopOpacity="1" />
-                <stop offset="78%" stopColor="#FF7A1A" stopOpacity="0.45" />
+                <stop offset="0%" stopColor="#E96A10" stopOpacity="0.65" />
+                <stop offset="22%" stopColor="#FF7A1A" stopOpacity="1" />
+                <stop offset="50%" stopColor="#FF8A24" stopOpacity="1" />
+                <stop offset="72%" stopColor="#FF7A1A" stopOpacity="0.95" />
+                <stop offset="88%" stopColor="#D95B0B" stopOpacity="0.45" />
                 <stop offset="100%" stopColor="#FF7A1A" stopOpacity="0" />
               </linearGradient>
 
               <linearGradient id="line-grad-main" x1="0%" y1="60%" x2="100%" y2="35%">
-                <stop offset="0%" stopColor="#E96A10" stopOpacity="0.45" />
-                <stop offset="28%" stopColor="#FF7A1A" stopOpacity="1" />
-                <stop offset="58%" stopColor="#FFA654" stopOpacity="1" />
-                <stop offset="80%" stopColor="#FF7A1A" stopOpacity="0.45" />
+                <stop offset="0%" stopColor="#E96A10" stopOpacity="0.75" />
+                <stop offset="25%" stopColor="#FF7A1A" stopOpacity="1" />
+                <stop offset="52%" stopColor="#FF8A24" stopOpacity="1" />
+                <stop offset="75%" stopColor="#FF7A1A" stopOpacity="0.95" />
+                <stop offset="90%" stopColor="#D95B0B" stopOpacity="0.45" />
                 <stop offset="100%" stopColor="#FF7A1A" stopOpacity="0" />
               </linearGradient>
 
-              <linearGradient id="line-grad-sub" x1="0%" y1="70%" x2="100%" y2="50%">
-                <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.2" />
-                <stop offset="35%" stopColor="#FF8526" stopOpacity="0.65" />
-                <stop offset="75%" stopColor="#E96A10" stopOpacity="0.2" />
+              <linearGradient id="line-grad-mid-trail" x1="0%" y1="50%" x2="100%" y2="25%">
+                <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.3" />
+                <stop offset="35%" stopColor="#FF8A24" stopOpacity="0.85" />
+                <stop offset="70%" stopColor="#E96A10" stopOpacity="0.4" />
                 <stop offset="100%" stopColor="#E96A10" stopOpacity="0" />
               </linearGradient>
 
-              {/* Seamless horizontal fade over the right side */}
-              <linearGradient id="wave-edge-dissolve" x1="42%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#111111" stopOpacity="0" />
-                <stop offset="60%" stopColor="#111111" stopOpacity="0.65" />
-                <stop offset="100%" stopColor="#111111" stopOpacity="1" />
+              <linearGradient id="line-grad-sub" x1="0%" y1="70%" x2="100%" y2="50%">
+                <stop offset="0%" stopColor="#FF7A1A" stopOpacity="0.35" />
+                <stop offset="35%" stopColor="#FF8526" stopOpacity="0.8" />
+                <stop offset="75%" stopColor="#E96A10" stopOpacity="0.3" />
+                <stop offset="100%" stopColor="#E96A10" stopOpacity="0" />
+              </linearGradient>
+
+              {/* Translucent Amber Ribbon Fills (bounded strictly within ribbon paths) */}
+              <linearGradient id="ribbon-grad-top" x1="0%" y1="30%" x2="100%" y2="10%">
+                <stop offset="0%" stopColor="#D95B0B" stopOpacity="0.22" />
+                <stop offset="32%" stopColor="#A84408" stopOpacity="0.30" />
+                <stop offset="65%" stopColor="#541F03" stopOpacity="0.14" />
+                <stop offset="85%" stopColor="#220B01" stopOpacity="0.04" />
+                <stop offset="100%" stopColor="#0B0B0C" stopOpacity="0" />
+              </linearGradient>
+
+              <linearGradient id="ribbon-grad-main" x1="0%" y1="50%" x2="100%" y2="35%">
+                <stop offset="0%" stopColor="#E05E09" stopOpacity="0.26" />
+                <stop offset="28%" stopColor="#B84A0A" stopOpacity="0.34" />
+                <stop offset="62%" stopColor="#5E2203" stopOpacity="0.16" />
+                <stop offset="85%" stopColor="#220B01" stopOpacity="0.04" />
+                <stop offset="100%" stopColor="#0B0B0C" stopOpacity="0" />
+              </linearGradient>
+
+              {/* Seamless right-side fade */}
+              <linearGradient id="wave-edge-dissolve" x1="58%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#0B0B0C" stopOpacity="0" />
+                <stop offset="60%" stopColor="#0B0B0C" stopOpacity="0.6" />
+                <stop offset="100%" stopColor="#0B0B0C" stopOpacity="1" />
               </linearGradient>
             </defs>
 
-            {/* Ambient warm backgrounds */}
-            <rect width="100%" height="100%" fill="url(#wave-amber-glow)" />
-            <rect width="100%" height="100%" fill="url(#wave-center-glow)" />
-
-            {/* Ribbon 1: Upper Wave */}
+            {/* Ribbon 1: Upper Translucent Warm Amber Area */}
             <path
               d="M -20 270 C 160 290, 420 180, 620 110 S 780 70, 820 60 L 820 160 C 720 180, 520 260, 280 340 S 60 360, -20 335 Z"
               fill="url(#ribbon-grad-top)"
             />
+
+            {/* Curve 1 (Upper Wave): Layered Concentrated Orange Glow directly on the curve */}
+            {/* Outer halo */}
+            <path
+              d="M -20 270 C 160 290, 420 180, 620 110 S 780 70, 820 60"
+              stroke="#FF7A1A"
+              strokeWidth="16"
+              strokeOpacity="0.35"
+              filter="url(#curve-blur-wide)"
+            />
+            {/* Mid halo */}
+            <path
+              d="M -20 270 C 160 290, 420 180, 620 110 S 780 70, 820 60"
+              stroke="#FF8A24"
+              strokeWidth="8"
+              strokeOpacity="0.60"
+              filter="url(#curve-blur-mid)"
+            />
+            {/* Inner burning glow */}
+            <path
+              d="M -20 270 C 160 290, 420 180, 620 110 S 780 70, 820 60"
+              stroke="#FFA040"
+              strokeWidth="4"
+              strokeOpacity="0.85"
+              filter="url(#curve-blur-tight)"
+            />
+            {/* Luminous sharp core curve */}
             <path
               d="M -20 270 C 160 290, 420 180, 620 110 S 780 70, 820 60"
               stroke="url(#line-grad-top)"
-              strokeWidth="2"
-              filter="url(#wave-glow)"
+              strokeWidth="2.2"
             />
 
-            {/* Secondary thin trail */}
+            {/* Secondary Thin Glowing Trail between ribbons */}
             <path
               d="M -20 325 C 170 345, 430 240, 640 165 S 780 120, 820 110"
-              stroke="rgba(255, 122, 26, 0.45)"
-              strokeWidth="1.2"
-              filter="url(#wave-glow)"
+              stroke="#FF7A1A"
+              strokeWidth="6"
+              strokeOpacity="0.35"
+              filter="url(#curve-blur-mid)"
+            />
+            <path
+              d="M -20 325 C 170 345, 430 240, 640 165 S 780 120, 820 110"
+              stroke="url(#line-grad-mid-trail)"
+              strokeWidth="1.6"
             />
 
-            {/* Ribbon 2: Main Central Wave */}
+            {/* Ribbon 2: Main Central Translucent Warm Amber Area */}
             <path
               d="M -20 395 C 170 435, 420 335, 640 260 S 780 205, 820 190 L 820 290 C 740 320, 520 420, 320 490 S 60 510, -20 480 Z"
               fill="url(#ribbon-grad-main)"
             />
+
+            {/* Curve 2 (Main Central Wave): Layered Concentrated Orange Glow directly on the curve */}
+            {/* Outer halo */}
+            <path
+              d="M -20 395 C 170 435, 420 335, 640 260 S 780 205, 820 190"
+              stroke="#FF7A1A"
+              strokeWidth="20"
+              strokeOpacity="0.40"
+              filter="url(#curve-blur-wide)"
+            />
+            {/* Mid halo */}
+            <path
+              d="M -20 395 C 170 435, 420 335, 640 260 S 780 205, 820 190"
+              stroke="#FF8A24"
+              strokeWidth="10"
+              strokeOpacity="0.70"
+              filter="url(#curve-blur-mid)"
+            />
+            {/* Inner burning glow */}
+            <path
+              d="M -20 395 C 170 435, 420 335, 640 260 S 780 205, 820 190"
+              stroke="#FFA040"
+              strokeWidth="4.5"
+              strokeOpacity="0.90"
+              filter="url(#curve-blur-tight)"
+            />
+            {/* Luminous sharp core curve */}
             <path
               d="M -20 395 C 170 435, 420 335, 640 260 S 780 205, 820 190"
               stroke="url(#line-grad-main)"
-              strokeWidth="2.4"
-              filter="url(#wave-glow)"
+              strokeWidth="2.6"
             />
 
-            {/* Ribbon 3: Lower Supporting Curve */}
+            {/* Curve 3: Lower Supporting Luminous Curve */}
+            <path
+              d="M -20 510 C 180 565, 440 485, 650 395 S 780 330, 820 305"
+              stroke="#FF7A1A"
+              strokeWidth="10"
+              strokeOpacity="0.30"
+              filter="url(#curve-blur-mid)"
+            />
             <path
               d="M -20 510 C 180 565, 440 485, 650 395 S 780 330, 820 305"
               stroke="url(#line-grad-sub)"
-              strokeWidth="1.6"
-              filter="url(#soft-glow)"
+              strokeWidth="2.0"
             />
 
-            {/* Seamless edge dissolve */}
+            {/* Natural rightward fade */}
             <rect width="100%" height="100%" fill="url(#wave-edge-dissolve)" />
-          </svg>
-        </div>
+          </svg></div>
 
         {/* Left Panel — Branding and Visual Text */}
         <div className="auth-panel-left">
