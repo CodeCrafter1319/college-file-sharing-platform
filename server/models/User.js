@@ -25,6 +25,36 @@ const userSchema = new mongoose.Schema({
     type: String,
     default: '',
   },
+  rollNumber: {
+    type: String,
+    trim: true,
+    default: '',
+  },
+  rollNo: {
+    type: String,
+    trim: true,
+    default: '',
+  },
+  department: {
+    type: String,
+    trim: true,
+    default: '',
+  },
+  semester: {
+    type: String,
+    trim: true,
+    default: '',
+  },
+  division: {
+    type: String,
+    trim: true,
+    default: '',
+  },
+  batch: {
+    type: String,
+    trim: true,
+    default: '',
+  },
   role: {
     type: String,
     enum: ['user', 'admin'],

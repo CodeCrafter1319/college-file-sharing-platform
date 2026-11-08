@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Folder, User as UserIcon, Lock, Eye, EyeOff, Check, X as XIcon, ArrowLeft } from "lucide-react";
+import { Folder, User as UserIcon, Lock, Eye, EyeOff, Check, X as XIcon, ArrowLeft, Mail } from "lucide-react";
 import { Icon } from "../components/Icons";
 import { api, setAuthToken, setUserInfo, User } from "../services/api";
 
@@ -25,10 +25,12 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
   const [view, setView] = useState<AuthView>(getViewFromPath);
 
   // Form Fields
-  const [name, setName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [newPassword, setNewPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
@@ -270,12 +272,27 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
     setError("");
     setSuccessMsg("");
 
-    if (!name.trim() || name.trim().length < 2) {
+    const trimmedFirst = firstName.trim();
+    const trimmedLast = lastName.trim();
+
+    if (!trimmedFirst) {
+      setError("Please enter your first name.");
+      return;
+    }
+
+    if (!trimmedLast) {
+      setError("Please enter your last name.");
+      return;
+    }
+
+    const fullName = `${trimmedFirst} ${trimmedLast}`;
+    if (fullName.length < 2) {
       setError("Please enter your full name (minimum 2 characters).");
       return;
     }
 
-    if (!email.trim() || !/^\S+@\S+\.\S+$/.test(email.trim())) {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !/^\S+@\S+\.\S+$/.test(trimmedEmail)) {
       setError("Please enter a valid email address.");
       return;
     }
@@ -295,17 +312,22 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
       return;
     }
 
+    if (!agreedToTerms) {
+      setError("You must agree to the Terms of Service and Privacy Policy to continue.");
+      return;
+    }
+
     setLoading(true);
 
     try {
       const res = await api.register({
-        name: name.trim(),
-        email: email.trim(),
+        name: fullName,
+        email: trimmedEmail,
         password,
       });
 
       setResendCooldown(60);
-      setSuccessMsg(`Verification code sent to ${email.trim()}`);
+      setSuccessMsg(res.message || `Verification code sent to ${trimmedEmail}`);
       switchView("verify");
     } catch (err: any) {
       setError(err.message || "Registration failed. Please check your inputs.");
@@ -720,7 +742,13 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
             <span>Back to Home</span>
           </button>
 
-          <div className="auth-right-content">
+          <div className={`auth-right-content ${view === "register" ? "auth-register-content" : ""}`}>
+            {/* Mobile College Files Brand Header */}
+            <div className="auth-mobile-brand">
+              <span className="auth-brand-pill">COLLEGE FILES</span>
+              <span className="auth-brand-line" />
+            </div>
+
             {/* Brand Header */}
             <div className="auth-form-brand">
               <Folder size={20} className="auth-form-brand-icon" strokeWidth={2} />
@@ -737,7 +765,7 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
             {view === "register" && (
               <div className="auth-form-heading">
                 <h2>Create Account</h2>
-                <p>Enter your details to create your college files account.</p>
+                <p>Join College Files and get access to study resources, projects, and more.</p>
               </div>
             )}
             {view === "verify" && (
@@ -867,26 +895,45 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
             {/* VIEW 2: CREATE ACCOUNT FORM */}
             {view === "register" && (
               <form onSubmit={handleRegisterSubmit} className="auth-portal-form">
-                <div className="form-group">
-                  <label>Full Name</label>
-                  <div className="input-with-icon">
-                    <UserIcon size={16} className="field-icon" />
-                    <input
-                      type="text"
-                      required
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="Enter your full name"
-                      autoComplete="name"
-                      autoFocus
-                    />
+                {/* First Row: First Name and Last Name side-by-side */}
+                <div className="form-row-2col">
+                  <div className="form-group">
+                    <label>First Name</label>
+                    <div className="input-with-icon">
+                      <UserIcon size={16} className="field-icon" />
+                      <input
+                        type="text"
+                        required
+                        value={firstName}
+                        onChange={(e) => setFirstName(e.target.value)}
+                        placeholder="Enter first name"
+                        autoComplete="given-name"
+                        autoFocus
+                      />
+                    </div>
+                  </div>
+
+                  <div className="form-group">
+                    <label>Last Name</label>
+                    <div className="input-with-icon">
+                      <UserIcon size={16} className="field-icon" />
+                      <input
+                        type="text"
+                        required
+                        value={lastName}
+                        onChange={(e) => setLastName(e.target.value)}
+                        placeholder="Enter last name"
+                        autoComplete="family-name"
+                      />
+                    </div>
                   </div>
                 </div>
 
+                {/* Second Row: Email */}
                 <div className="form-group">
                   <label>Email</label>
                   <div className="input-with-icon">
-                    <UserIcon size={16} className="field-icon" />
+                    <Mail size={16} className="field-icon" />
                     <input
                       type="email"
                       required
@@ -898,6 +945,7 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
                   </div>
                 </div>
 
+                {/* Third Row: Password */}
                 <div className="form-group">
                   <label>Password</label>
                   <div className="input-with-icon">
@@ -907,7 +955,7 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="At least 8 characters"
+                      placeholder="Create a password"
                       autoComplete="new-password"
                     />
                     <button
@@ -915,35 +963,14 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
                       className="password-toggle-btn"
                       onClick={() => setShowPassword((v) => !v)}
                       title={showPassword ? "Hide password" : "Show password"}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
                     >
                       {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                     </button>
                   </div>
-
-                  {/* Password Strength Indicator */}
-                  {password && (
-                    <div className="password-strength-container">
-                      <div className="strength-bars">
-                        <span
-                          className={`bar ${strength.score >= 1 ? "filled" : ""}`}
-                          style={{ backgroundColor: strength.score >= 1 ? strength.color : undefined }}
-                        />
-                        <span
-                          className={`bar ${strength.score >= 2 ? "filled" : ""}`}
-                          style={{ backgroundColor: strength.score >= 2 ? strength.color : undefined }}
-                        />
-                        <span
-                          className={`bar ${strength.score >= 3 ? "filled" : ""}`}
-                          style={{ backgroundColor: strength.score >= 3 ? strength.color : undefined }}
-                        />
-                      </div>
-                      <span className="strength-label" style={{ color: strength.color }}>
-                        {strength.label} password
-                      </span>
-                    </div>
-                  )}
                 </div>
 
+                {/* Fourth Row: Confirm Password */}
                 <div className="form-group">
                   <label>Confirm Password</label>
                   <div className="input-with-icon">
@@ -953,7 +980,7 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
                       required
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Re-enter your password"
+                      placeholder="Confirm your password"
                       autoComplete="new-password"
                     />
                     <button
@@ -961,12 +988,37 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
                       className="password-toggle-btn"
                       onClick={() => setShowConfirmPassword((v) => !v)}
                       title={showConfirmPassword ? "Hide password" : "Show password"}
+                      aria-label={showConfirmPassword ? "Hide password" : "Show password"}
                     >
                       {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                     </button>
                   </div>
                 </div>
 
+                {/* Mandatory Checkbox */}
+                <div className="auth-terms-row">
+                  <label className="checkbox-label terms-agreement-label">
+                    <input
+                      type="checkbox"
+                      checked={agreedToTerms}
+                      onChange={(e) => setAgreedToTerms(e.target.checked)}
+                      className="auth-checkbox-input"
+                    />
+                    <span className="terms-text">
+                      I agree to the{" "}
+                      <a href="#terms" onClick={(e) => e.preventDefault()} className="terms-link">
+                        Terms of Service
+                      </a>{" "}
+                      and{" "}
+                      <a href="#privacy" onClick={(e) => e.preventDefault()} className="terms-link">
+                        Privacy Policy
+                      </a>
+                      .
+                    </span>
+                  </label>
+                </div>
+
+                {/* Primary Button */}
                 <button type="submit" className="btn-auth-submit" disabled={loading}>
                   {loading ? (
                     <div className="btn-spinner-wrap">
@@ -978,6 +1030,7 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
                   )}
                 </button>
 
+                {/* Footer */}
                 <div className="auth-footer-prompt">
                   <span>Already have an account?</span>
                   <button
