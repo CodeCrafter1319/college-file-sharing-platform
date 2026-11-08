@@ -2987,11 +2987,11 @@ button {
 /* Form Heading — Prominent Pure White Typography */
 .auth-form-heading {
   text-align: center;
-  margin-bottom: 30px;
+  margin-bottom: 28px;
 }
 
 .auth-form-heading h2 {
-  font-size: clamp(34px, 3.4vw, 46px);
+  font-size: clamp(36px, 3.3vw, 45px);
   font-weight: 800;
   color: #FFFFFF;
   letter-spacing: -0.6px;
@@ -3000,10 +3000,10 @@ button {
 }
 
 .auth-form-heading p {
-  font-size: 14.5px;
+  font-size: 14px;
   color: var(--auth-text-secondary);
-  margin-top: 10px;
-  line-height: 1.5;
+  margin-top: 8px;
+  line-height: 1.45;
 }
 
 /* Feedback Banners */
@@ -3469,10 +3469,10 @@ button {
     margin: 0 auto;
   }
   .auth-form-heading {
-    margin-bottom: 22px;
+    margin-bottom: 20px;
   }
   .auth-form-heading h2 {
-    font-size: clamp(28px, 6vw, 34px);
+    font-size: clamp(28px, 5.5vw, 34px);
     letter-spacing: -0.4px;
   }
 }

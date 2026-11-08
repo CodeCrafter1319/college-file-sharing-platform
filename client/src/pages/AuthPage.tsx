@@ -801,7 +801,7 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
               <span className="auth-brand-line" />
             </div>
 
-            {/* View Headings — Pure white typography */}
+            {/* View Headings */}
             {view === "login" && (
               <div className="auth-form-heading">
                 <h2>Welcome Back</h2>
@@ -855,7 +855,7 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
                 <div className="form-group">
                   <label>Email</label>
                   <div className="input-with-icon">
-                    <UserIcon size={16} className="field-icon" />
+                    <Mail size={16} className="field-icon" />
                     <input
                       type="email"
                       required
@@ -1159,7 +1159,7 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
                 <div className="form-group">
                   <label>Email</label>
                   <div className="input-with-icon">
-                    <UserIcon size={16} className="field-icon" />
+                    <Mail size={16} className="field-icon" />
                     <input
                       type="email"
                       required
