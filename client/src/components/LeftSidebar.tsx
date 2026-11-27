@@ -21,18 +21,18 @@ interface LeftSidebarProps {
 export function getGroupVisual(name: string) {
   const lower = name.toLowerCase();
   if (lower.includes("dsa") || lower.includes("code") || lower.includes("dev") || lower.includes("programming")) {
-    return { icon: "code", bg: "#FFFFFF", color: "#FF7A1A" };
+    return { icon: "code", bg: "#000000", color: "#FFFFFF" };
   }
   if (lower.includes("team") || lower.includes("project") || lower.includes("club") || lower.includes("batch")) {
-    return { icon: "users", bg: "#FFFFFF", color: "#FF7A1A" };
+    return { icon: "users", bg: "#000000", color: "#FFFFFF" };
   }
   if (lower.includes("web") || lower.includes("lab") || lower.includes("tech")) {
-    return { icon: "laptop", bg: "#FFFFFF", color: "#FF7A1A" };
+    return { icon: "laptop", bg: "#000000", color: "#FFFFFF" };
   }
   if (lower.includes("semester") || lower.includes("sem") || lower.includes("cse") || lower.includes("exam")) {
-    return { icon: "gradCap", bg: "#FFFFFF", color: "#FF7A1A" };
+    return { icon: "gradCap", bg: "#000000", color: "#FFFFFF" };
   }
-  return { icon: "folder", bg: "#FFFFFF", color: "#FF7A1A" };
+  return { icon: "folder", bg: "#000000", color: "#FFFFFF" };
 }
 
 // Format relative time like WhatsApp (e.g., 4:23 pm, Yesterday, 20 Oct)
@@ -148,14 +148,6 @@ export function LeftSidebar({
             onClick={onOpenNotifications}
           >
             <Icon name="bell" size={18} />
-          </button>
-
-          <button
-            className="header-action-btn"
-            title="Settings"
-            onClick={onOpenSettings}
-          >
-            <Icon name="settings" size={18} />
           </button>
 
           {/* User Avatar Menu */}
@@ -324,16 +316,11 @@ export function LeftSidebar({
                     <span className="group-item-time">{timeFormatted}</span>
                   </div>
 
-                  <div className="group-item-bottom-row">
-                    <span className="group-item-submeta">
-                      {group.memberCount || 1} members · {group.fileCount || 0} files
-                    </span>
-
-                    {/* Optional unread badge or role indicator */}
-                    {group.role === "admin" && (
+                  {group.role === "admin" && (
+                    <div className="group-item-bottom-row">
                       <span className="group-admin-pill" title="Group Admin">Admin</span>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
               </div>
             );

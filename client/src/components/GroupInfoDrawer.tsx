@@ -224,10 +224,6 @@ export function GroupInfoDrawer({
                 {group.name}
               </h2>
 
-              <span className="group-profile-stats">
-                {group.memberCount || members.length || 1} members · {files.length} files
-              </span>
-
               {/* Group Description */}
               {group.description ? (
                 <div className="group-description-box">

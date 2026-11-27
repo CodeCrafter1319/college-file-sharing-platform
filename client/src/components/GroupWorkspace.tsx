@@ -207,14 +207,11 @@ export function GroupWorkspace({
             <Icon name={groupIcon} size={22} />
           </div>
 
-          {/* Group Name & Counts */}
+          {/* Group Name */}
           <div className="group-header-title-box">
             <h2 className="group-header-title" title={group.name}>
               {group.name}
             </h2>
-            <span className="group-header-subtitle">
-              {group.memberCount || 1} members · {files.length} files
-            </span>
           </div>
         </div>
 
