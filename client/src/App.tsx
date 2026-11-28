@@ -483,7 +483,7 @@ export function AppContent() {
               onSelectGroup={(groupId) => navigateToGroup(groupId)}
               onOpenCreateGroup={() => setCreateGroupOpen(true)}
               onOpenJoinGroup={() => setJoinGroupOpen(true)}
-              onOpenSettings={() => navigate("/account")}
+              onOpenSettings={() => window.open("/account", "_blank", "noopener,noreferrer")}
               onOpenNotifications={() => setNotificationsOpen(true)}
               onOpenAdmin={() => navigate("/admin")}
               user={user}

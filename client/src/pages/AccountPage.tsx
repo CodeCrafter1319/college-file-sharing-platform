@@ -366,10 +366,11 @@ export function AccountPage({
         </div>
       </header>
 
-      {/* Main Two-Section Layout */}
+      {/* Main Two-Panel Layout */}
       <div className="account-layout-container">
-        {/* Left Navigation Sidebar */}
+        {/* Left Panel */}
         <aside className="account-sidebar-nav" aria-label="Account sections">
+          <div className="account-sidebar-label">SETTINGS</div>
           <button
             type="button"
             className={`account-nav-item ${activeTab === "profile" ? "active" : ""}`}
@@ -404,8 +405,9 @@ export function AccountPage({
           </button>
         </aside>
 
-        {/* Right Content Area */}
+        {/* Right Panel */}
         <main className="account-content-area">
+          <div className="account-content-inner">
           {successMsg && (
             <div className="account-banner success">
               <Check size={15} />
@@ -878,6 +880,7 @@ export function AccountPage({
               )}
             </>
           )}
+          </div>
         </main>
       </div>
 
