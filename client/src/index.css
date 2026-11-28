@@ -6971,3 +6971,57 @@ button {
     max-width: 100%;
   }
 }
+
+/* ==============================================================
+   INTENTIONAL DELAYED HOVER TRANSITIONS (Do not hover immediately)
+   ============================================================== */
+.sidebar-group-item,
+.sidebar-group-item .group-item-avatar,
+.sidebar-group-item .group-item-name,
+.file-grid-card,
+.file-grid-card .thumb-webp-img,
+.file-list-row,
+.header-action-btn,
+.header-icon-action-btn,
+.btn-create-group,
+.btn-join-group,
+.toolbar-btn-upload,
+.btn-primary,
+.btn-secondary,
+.btn-danger,
+.list-action-btn,
+.dropdown-item,
+.account-nav-item,
+.btn-account-primary,
+.btn-account-secondary,
+.btn-account-back,
+.admin-metric-card,
+.admin-tab-btn,
+.btn-table-icon,
+.audit-feed-item {
+  transition-duration: 0.22s !important;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  transition-delay: 0.11s !important;
+}
+
+.sidebar-group-item:active,
+.file-grid-card:active,
+.file-list-row:active,
+.header-action-btn:active,
+.header-icon-action-btn:active,
+.btn-create-group:active,
+.btn-join-group:active,
+.toolbar-btn-upload:active,
+.btn-primary:active,
+.btn-secondary:active,
+.btn-danger:active,
+.list-action-btn:active,
+.dropdown-item:active,
+.account-nav-item:active,
+.btn-account-primary:active,
+.btn-account-secondary:active,
+.btn-account-back:active,
+.admin-tab-btn:active,
+.btn-table-icon:active {
+  transition-delay: 0s !important;
+}

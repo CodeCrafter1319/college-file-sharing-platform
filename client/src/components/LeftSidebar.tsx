@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { Icon, Avatar } from "./Icons";
 import { Group, User, FileItem, api } from "../services/api";
+import { useDebouncedValue, useThrottledCallback } from "../utils/timing";
 
 interface LeftSidebarProps {
   groups: Group[];
@@ -67,10 +68,16 @@ export function LeftSidebar({
   onSelectMemberFromGlobalSearch,
 }: LeftSidebarProps) {
   const [globalSearch, setGlobalSearch] = useState("");
+  const debouncedGlobalSearch = useDebouncedValue(globalSearch, 250);
   const [searchResults, setSearchResults] = useState<{ files: FileItem[] }>({ files: [] });
   const [isSearchingFiles, setIsSearchingFiles] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
+
+  const throttledSelectGroup = useThrottledCallback(onSelectGroup, 300);
+  const throttledOpenCreateGroup = useThrottledCallback(onOpenCreateGroup, 500);
+  const throttledOpenJoinGroup = useThrottledCallback(onOpenJoinGroup, 500);
+  const throttledOpenNotifications = useThrottledCallback(onOpenNotifications, 500);
 
   // Close user dropdown on click outside
   useEffect(() => {
@@ -83,14 +90,14 @@ export function LeftSidebar({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Filter groups locally
+  // Filter groups locally (debounced)
   const filteredGroups = useMemo(() => {
-    if (!globalSearch.trim()) return groups;
-    const q = globalSearch.toLowerCase();
+    if (!debouncedGlobalSearch.trim()) return groups;
+    const q = debouncedGlobalSearch.toLowerCase();
     return groups.filter(
       (g) => g.name.toLowerCase().includes(q) || (g.description && g.description.toLowerCase().includes(q))
     );
-  }, [groups, globalSearch]);
+  }, [groups, debouncedGlobalSearch]);
 
   // Debounced search for files across accessible groups
   useEffect(() => {
@@ -145,7 +152,7 @@ export function LeftSidebar({
           <button
             className="header-action-btn"
             title="Notifications"
-            onClick={onOpenNotifications}
+            onClick={throttledOpenNotifications}
           >
             <Icon name="bell" size={18} />
           </button>
@@ -297,7 +304,7 @@ export function LeftSidebar({
                 key={group.id || group._id}
                 className={`sidebar-group-item ${isSelected ? "selected" : ""}`}
                 style={{ "--item-index": Math.min(index, 12) } as React.CSSProperties}
-                onClick={() => onSelectGroup(group.id || group._id)}
+                onClick={() => throttledSelectGroup(group.id || group._id)}
               >
                 {/* Group Avatar */}
                 <div

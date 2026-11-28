@@ -3,6 +3,7 @@ import { Icon, Avatar } from "./Icons";
 import { Group, FileItem, api } from "../services/api";
 import { getGroupVisual } from "./LeftSidebar";
 import { FileThumbnail } from "./FileThumbnail";
+import { useDebouncedValue, useThrottledCallback, throttle } from "../utils/timing";
 
 interface GroupWorkspaceProps {
   group: Group | null;
@@ -77,9 +78,14 @@ export function GroupWorkspace({
 }: GroupWorkspaceProps) {
   // Toolbar state
   const [searchQuery, setSearchQuery] = useState("");
+  const debouncedSearchQuery = useDebouncedValue(searchQuery, 260);
   const [typeFilter, setTypeFilter] = useState("all");
   const [sortOrder, setSortOrder] = useState<"newest" | "oldest" | "largest" | "smallest">("newest");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+
+  const throttledPreviewFile = useThrottledCallback(onPreviewFile, 400);
+  const throttledUploadClick = useThrottledCallback(onUploadClick, 500);
+  const throttledOpenGroupInfo = useThrottledCallback(onOpenGroupInfo, 300);
 
   // Header 3-dot dropdown state
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
@@ -88,16 +94,17 @@ export function GroupWorkspace({
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const [searchBoxWidth, setSearchBoxWidth] = useState<number>(300);
 
-  // Responsive search placeholder calculation based on container width & Group Info drawer state
+  // Responsive search placeholder calculation (throttled ResizeObserver)
   useEffect(() => {
     if (!searchBoxRef.current) return;
-    const observer = new ResizeObserver((entries) => {
+    const handleResize = throttle((entries: ResizeObserverEntry[]) => {
       for (const entry of entries) {
         if (entry.contentRect.width > 0) {
           setSearchBoxWidth(entry.contentRect.width);
         }
       }
-    });
+    }, 150);
+    const observer = new ResizeObserver(handleResize);
     observer.observe(searchBoxRef.current);
     return () => observer.disconnect();
   }, []);
@@ -160,13 +167,13 @@ export function GroupWorkspace({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Filter & sort files
+  // Filter & sort files (using debounced search query)
   const processedFiles = useMemo(() => {
     return files
       .filter((file) => {
         // Search query
-        if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase();
+        if (debouncedSearchQuery.trim()) {
+          const q = debouncedSearchQuery.toLowerCase();
           const matchesName = file.originalName.toLowerCase().includes(q);
           const matchesUploader = file.uploadedBy?.name?.toLowerCase().includes(q);
           if (!matchesName && !matchesUploader) return false;
@@ -400,7 +407,7 @@ export function GroupWorkspace({
         </div>
 
         {/* 5. Upload Files Button (EXTREME RIGHT, margin-left: auto) */}
-        <button className="toolbar-btn-upload" onClick={onUploadClick}>
+        <button className="toolbar-btn-upload" onClick={throttledUploadClick}>
           <Icon name="upload" size={15} />
           <span>Upload Files</span>
         </button>
@@ -445,7 +452,7 @@ export function GroupWorkspace({
                   {/* Card Top / Thumbnail Area */}
                   <div
                     className="file-card-preview-area"
-                    onClick={() => onPreviewFile(file)}
+                    onClick={() => throttledPreviewFile(file)}
                     title={`Click to preview ${file.originalName}`}
                   >
                     <FileThumbnail

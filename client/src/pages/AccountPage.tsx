@@ -23,6 +23,7 @@ import {
   setUserInfo,
 } from "../services/api";
 import { Avatar } from "../components/Icons";
+import { useThrottledCallback } from "../utils/timing";
 
 type AccountTab = "profile" | "security" | "notifications" | "account";
 
@@ -283,8 +284,8 @@ export function AccountPage({
     }
   };
 
-  // 5. Logout From All Devices
-  const handleLogoutAll = async () => {
+  // 5. Logout From All Devices (throttled)
+  const handleLogoutAll = useThrottledCallback(async () => {
     setSessionBusy(true);
     try {
       await api.logoutAllDevices();
@@ -293,10 +294,10 @@ export function AccountPage({
       showFeedback("error", err.message || "Failed to sign out from all devices.");
       setSessionBusy(false);
     }
-  };
+  }, 1000);
 
-  // 6. Toggle Notification Preference
-  const handleTogglePref = async (key: keyof NotificationPreferences) => {
+  // 6. Toggle Notification Preference (throttled)
+  const handleTogglePref = useThrottledCallback(async (key: keyof NotificationPreferences) => {
     const updated = { ...prefs, [key]: !prefs[key] };
     setPrefs(updated);
     setPrefsBusyKey(key);
@@ -313,7 +314,7 @@ export function AccountPage({
     } finally {
       setPrefsBusyKey(null);
     }
-  };
+  }, 400);
 
   // 7. Delete Account
   const handleDeleteAccount = async (e: React.FormEvent) => {

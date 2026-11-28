@@ -39,6 +39,7 @@ import {
   AdminStorageTelemetry,
 } from "../services/api";
 import { PreviewModal, DeleteModal } from "../components/Modals";
+import { useDebouncedValue, useThrottledCallback } from "../utils/timing";
 
 interface AdminPageProps {
   user: User | null;
@@ -53,12 +54,15 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
 
   // Search and filter states
   const [userSearch, setUserSearch] = useState("");
+  const debouncedUserSearch = useDebouncedValue(userSearch, 300);
   const [userStatusFilter, setUserStatusFilter] = useState<"all" | "active" | "deactivated">("all");
   const [userRoleFilter, setUserRoleFilter] = useState<"all" | "admin" | "user">("all");
 
   const [groupSearch, setGroupSearch] = useState("");
+  const debouncedGroupSearch = useDebouncedValue(groupSearch, 300);
 
   const [fileSearch, setFileSearch] = useState("");
+  const debouncedFileSearch = useDebouncedValue(fileSearch, 300);
   const [fileTypeFilter, setFileTypeFilter] = useState("all");
   const [fileSortOrder, setFileSortOrder] = useState<"newest" | "oldest" | "largest" | "smallest">("newest");
 
@@ -89,10 +93,10 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
     isLoading: isLoadingUsers,
     refetch: refetchUsers,
   } = useQuery<AdminUserItem[]>({
-    queryKey: ["admin-users", userSearch, userStatusFilter, userRoleFilter],
+    queryKey: ["admin-users", debouncedUserSearch, userStatusFilter, userRoleFilter],
     queryFn: () =>
       api.getAdminUsers({
-        search: userSearch,
+        search: debouncedUserSearch,
         status: userStatusFilter,
         role: userRoleFilter,
       }),
@@ -104,8 +108,8 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
     isLoading: isLoadingGroups,
     refetch: refetchGroups,
   } = useQuery<AdminGroupItem[]>({
-    queryKey: ["admin-groups", groupSearch],
-    queryFn: () => api.getAdminGroups({ search: groupSearch }),
+    queryKey: ["admin-groups", debouncedGroupSearch],
+    queryFn: () => api.getAdminGroups({ search: debouncedGroupSearch }),
   });
 
   // 4. Fetch Files
@@ -114,10 +118,10 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
     isLoading: isLoadingFiles,
     refetch: refetchFiles,
   } = useQuery<AdminFileItem[]>({
-    queryKey: ["admin-files", fileSearch, fileTypeFilter, fileSortOrder],
+    queryKey: ["admin-files", debouncedFileSearch, fileTypeFilter, fileSortOrder],
     queryFn: () =>
       api.getAdminFiles({
-        search: fileSearch,
+        search: debouncedFileSearch,
         type: fileTypeFilter,
         sort: fileSortOrder,
       }),
@@ -134,14 +138,14 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
     enabled: activeTab === "storage" || activeTab === "metrics",
   });
 
-  // Manual refresh all
-  const handleRefreshAll = () => {
+  // Manual refresh all (throttled to 1.5s to protect backend)
+  const handleRefreshAll = useThrottledCallback(() => {
     refetchMetrics();
     refetchUsers();
     refetchGroups();
     refetchFiles();
     refetchStorage();
-  };
+  }, 1500);
 
   // User Actions
   const toggleUserStatusMutation = useMutation({
