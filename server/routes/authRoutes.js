@@ -52,10 +52,29 @@ const validatePasswordStrength = (password) => {
 // ==============================================================
 router.post('/register', authLimiter, async (req, res) => {
   try {
-    const { name, email, password, avatar } = req.body;
+    const {
+      name,
+      fullName,
+      email,
+      password,
+      avatar,
+      rollNumber,
+      rollNo,
+      department,
+      semester,
+      division,
+      batch,
+    } = req.body;
+
+    const rawName = String(name || fullName || '').trim();
+    const actualRoll = String(rollNumber || rollNo || '').trim();
+    const actualDept = String(department || '').trim();
+    const actualSem = String(semester || '').trim();
+    const actualDiv = String(division || '').trim();
+    const actualBatch = String(batch || '').trim();
 
     // Form sanitization and validation
-    if (!name || typeof name !== 'string' || name.trim().length < 2) {
+    if (!rawName || rawName.length < 2) {
       return res.status(400).json({ message: 'Full name is required (minimum 2 characters)' });
     }
 
@@ -70,7 +89,7 @@ router.post('/register', authLimiter, async (req, res) => {
     }
 
     const normalizedEmail = email.toLowerCase().trim();
-    const sanitizedName = name.trim().slice(0, 60);
+    const sanitizedName = rawName.slice(0, 60);
 
     // Check if user already exists
     const existingUser = await User.findOne({ email: normalizedEmail });
@@ -83,6 +102,14 @@ router.post('/register', authLimiter, async (req, res) => {
       existingUser.name = sanitizedName;
       existingUser.password = hashedPassword;
       if (avatar) existingUser.avatar = String(avatar).trim();
+      if (actualRoll) {
+        existingUser.rollNumber = actualRoll;
+        existingUser.rollNo = actualRoll;
+      }
+      if (actualDept) existingUser.department = actualDept;
+      if (actualSem) existingUser.semester = actualSem;
+      if (actualDiv) existingUser.division = actualDiv;
+      if (actualBatch) existingUser.batch = actualBatch;
       await existingUser.save();
     } else {
       // Hash password with 12 rounds (Requirement 16)
@@ -95,6 +122,12 @@ router.post('/register', authLimiter, async (req, res) => {
         avatar: avatar ? String(avatar).trim() : '',
         role: 'user', // Strict: User cannot elevate their own role
         isVerified: false,
+        rollNumber: actualRoll,
+        rollNo: actualRoll,
+        department: actualDept,
+        semester: actualSem,
+        division: actualDiv,
+        batch: actualBatch,
       });
     }
 
@@ -172,6 +205,12 @@ router.post('/verify-registration', otpLimiter, async (req, res) => {
         role: user.role,
         isVerified: user.isVerified,
         createdAt: user.createdAt,
+        rollNumber: user.rollNumber || user.rollNo || '',
+        rollNo: user.rollNo || user.rollNumber || '',
+        department: user.department || '',
+        semester: user.semester || '',
+        division: user.division || '',
+        batch: user.batch || '',
       },
     });
   } catch (error) {
@@ -285,6 +324,12 @@ router.post('/login', authLimiter, async (req, res) => {
         role: user.role,
         isVerified: user.isVerified,
         createdAt: user.createdAt,
+        rollNumber: user.rollNumber || user.rollNo || '',
+        rollNo: user.rollNo || user.rollNumber || '',
+        department: user.department || '',
+        semester: user.semester || '',
+        division: user.division || '',
+        batch: user.batch || '',
       },
     });
   } catch (error) {
@@ -478,6 +523,12 @@ router.put('/profile', requireAuth, async (req, res) => {
         },
         createdAt: user.createdAt,
         updatedAt: user.updatedAt,
+        rollNumber: user.rollNumber || user.rollNo || '',
+        rollNo: user.rollNo || user.rollNumber || '',
+        department: user.department || '',
+        semester: user.semester || '',
+        division: user.division || '',
+        batch: user.batch || '',
       },
     });
   } catch (error) {

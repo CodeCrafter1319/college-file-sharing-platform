@@ -22,6 +22,21 @@ export interface User {
   notificationPreferences?: NotificationPreferences;
   createdAt?: string;
   updatedAt?: string;
+  rollNumber?: string;
+  rollNo?: string;
+  department?: string;
+  semester?: string;
+  division?: string;
+  batch?: string;
+}
+
+export interface HierarchyItem {
+  _id: string;
+  type: 'department' | 'semester' | 'division' | 'batch';
+  name: string;
+  value: string;
+  parentId?: string | null;
+  isActive?: boolean;
 }
 
 export interface Group {
@@ -322,12 +337,28 @@ export const api = {
     return res.json();
   },
 
-  register: async (userData: { name: string; email: string; password: string; avatar?: string }): Promise<{ message: string; email: string; requiresVerification: boolean; devOtp?: string; token?: string; user?: User }> => {
+  register: async (userData: {
+    name: string;
+    email: string;
+    password: string;
+    avatar?: string;
+    rollNumber?: string;
+    department?: string;
+    semester?: string;
+    division?: string;
+    batch?: string;
+  }): Promise<{ message: string; email: string; requiresVerification: boolean; devOtp?: string; token?: string; user?: User }> => {
     const res = await fetch(`${API_URL}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(userData),
     });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  getHierarchies: async (): Promise<HierarchyItem[]> => {
+    const res = await fetch(`${API_URL}/hierarchy`);
     if (!res.ok) throw new Error(await getError(res));
     return res.json();
   },
