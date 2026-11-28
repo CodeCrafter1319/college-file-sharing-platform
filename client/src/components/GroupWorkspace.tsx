@@ -2,6 +2,7 @@ import React, { useState, useMemo, useRef, useEffect } from "react";
 import { Icon, Avatar } from "./Icons";
 import { Group, FileItem, api } from "../services/api";
 import { getGroupVisual } from "./LeftSidebar";
+import { FileThumbnail } from "./FileThumbnail";
 
 interface GroupWorkspaceProps {
   group: Group | null;
@@ -113,6 +114,36 @@ export function GroupWorkspace({
 
   // Active file card dropdown
   const [openCardMenuId, setOpenCardMenuId] = useState<string | null>(null);
+
+  // Drag-by-name handler so dropping onto browser tab bar or new window opens preview
+  const handleFileNameDragStart = (e: React.DragEvent<HTMLElement>, fileId: string) => {
+    const previewPageUrl = `${window.location.origin}/app/preview/${fileId}`;
+    e.dataTransfer.effectAllowed = "copyLink";
+    e.dataTransfer.setData("text/uri-list", previewPageUrl);
+    e.dataTransfer.setData("text/plain", previewPageUrl);
+  };
+  // Incremental rendering for large groups (500+ files)
+  const [visibleCount, setVisibleCount] = useState(60);
+  const loadMoreRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setVisibleCount(60);
+  }, [group?.id, (group as any)?._id, searchQuery, typeFilter, sortOrder]);
+
+  useEffect(() => {
+    const el = loadMoreRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleCount((prev) => prev + 60);
+        }
+      },
+      { rootMargin: "300px 0px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [visibleCount]);
 
   // Close menus on outside click
   useEffect(() => {
@@ -399,10 +430,9 @@ export function GroupWorkspace({
         ) : viewMode === "grid" ? (
           /* Responsive Grid View */
           <div className="workspace-file-grid">
-            {processedFiles.map((file, index) => {
+            {processedFiles.slice(0, visibleCount).map((file, index) => {
               const fileId = file.id || file._id;
               const { kind, label, bg, color } = getFileCategoryInfo(file.originalName, file.mimeType);
-              const isImage = kind === "img";
               const isCardMenuOpen = openCardMenuId === fileId;
               const downloadUrl = api.getDownloadUrl(fileId);
 
@@ -418,41 +448,13 @@ export function GroupWorkspace({
                     onClick={() => onPreviewFile(file)}
                     title={`Click to preview ${file.originalName}`}
                   >
-                    {isImage ? (
-                      <div className="file-card-image-thumbnail">
-                        {/* Image preview with fallback */}
-                        <img
-                          src={downloadUrl}
-                          alt={file.originalName}
-                          onError={(e) => {
-                            // Fallback to graphic box if direct preview cannot render
-                            (e.target as HTMLElement).style.display = "none";
-                          }}
-                        />
-                        <div className="image-fallback-badge">
-                          <Icon name="image" size={28} />
-                        </div>
-                      </div>
-                    ) : kind === "code" ? (
-                      <div className="file-card-code-preview">
-                        <div className="code-dots">
-                          <span className="dot red" />
-                          <span className="dot yellow" />
-                          <span className="dot green" />
-                        </div>
-                        <div className="code-badge-label">{label}</div>
-                      </div>
-                    ) : (
-                      <div className="file-card-badge-preview">
-                        <div
-                          className="file-card-type-pill"
-                          style={{ backgroundColor: bg, color: color }}
-                        >
-                          <span className="badge-sheet-corner" />
-                          <span className="badge-label-text">{label}</span>
-                        </div>
-                      </div>
-                    )}
+                    <FileThumbnail
+                      file={file}
+                      kind={kind}
+                      label={label}
+                      bg={bg}
+                      color={color}
+                    />
 
                     {/* Card 3-dot dropdown menu */}
                     <div
@@ -513,7 +515,9 @@ export function GroupWorkspace({
                   <div className="file-card-details">
                     <h4
                       className="file-card-filename"
-                      title={file.originalName}
+                      title={`${file.originalName} (Drag name to a new tab or window to open)`}
+                      draggable
+                      onDragStart={(e) => handleFileNameDragStart(e, fileId)}
                       onClick={() => onPreviewFile(file)}
                     >
                       {file.originalName}
@@ -553,7 +557,7 @@ export function GroupWorkspace({
               <span className="col-actions">Actions</span>
             </div>
 
-            {processedFiles.map((file, index) => {
+            {processedFiles.slice(0, visibleCount).map((file, index) => {
               const fileId = file.id || file._id;
               const { label, bg, color } = getFileCategoryInfo(file.originalName, file.mimeType);
               const downloadUrl = api.getDownloadUrl(fileId);
@@ -571,7 +575,12 @@ export function GroupWorkspace({
                     >
                       {label}
                     </span>
-                    <span className="file-name-text" title={file.originalName}>
+                    <span
+                      className="file-name-text"
+                      title={`${file.originalName} (Drag name to a new tab or window to open)`}
+                      draggable
+                      onDragStart={(e) => handleFileNameDragStart(e, fileId)}
+                    >
                       {file.originalName}
                     </span>
                   </div>
@@ -619,6 +628,18 @@ export function GroupWorkspace({
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {processedFiles.length > visibleCount && (
+          <div ref={loadMoreRef} className="workspace-load-more-sentinel">
+            <button
+              type="button"
+              className="btn-load-more-files"
+              onClick={() => setVisibleCount((prev) => prev + 60)}
+            >
+              Showing {visibleCount} of {processedFiles.length} files · Load more
+            </button>
           </div>
         )}
       </div>

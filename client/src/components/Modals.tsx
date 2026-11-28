@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Icon, Avatar } from "./Icons";
 import { Group, FileItem, User, ActivityItem, api } from "../services/api";
+import { generateClientThumbnail } from "../utils/clientThumbnail";
 
 // 1. Create Group Modal
 export function CreateGroupModal({
@@ -257,7 +259,8 @@ export function UploadModal({
     setLoading(true);
     setError("");
     try {
-      await api.uploadFile(targetId, file);
+      const thumbnailBlob = await generateClientThumbnail(file);
+      await api.uploadFile(targetId, file, thumbnailBlob);
       setFile(null);
       onSuccess();
       onClose();
@@ -379,19 +382,49 @@ export function PreviewModal({
   file: FileItem | null;
   onClose: () => void;
 }) {
+  const queryClient = useQueryClient();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewType, setPreviewType] = useState<string>("unsupported");
+  const [previewHtml, setPreviewHtml] = useState<string | null>(null);
+  const [previewSlides, setPreviewSlides] = useState<{ slideNumber: number; title: string; bullets: string[] }[] | null>(null);
+  const [previewText, setPreviewText] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   React.useEffect(() => {
-    if (!file) return;
+    if (!file) {
+      setPreviewUrl(null);
+      setPreviewHtml(null);
+      setPreviewSlides(null);
+      setPreviewText(null);
+      setPreviewError(null);
+      return;
+    }
     let isMounted = true;
     setLoading(true);
+    setPreviewUrl(null);
+    setPreviewHtml(null);
+    setPreviewSlides(null);
+    setPreviewText(null);
+    setPreviewError(null);
+
     api.getPreview(file.id || file._id)
       .then((res) => {
-        if (isMounted) setPreviewUrl(res.previewUrl);
+        if (!isMounted) return;
+        setPreviewUrl(res.previewUrl);
+        setPreviewType(res.previewType || "unsupported");
+        setPreviewHtml(res.previewHtml || null);
+        setPreviewSlides(res.previewSlides || null);
+        setPreviewText(res.previewText || null);
       })
       .catch((err) => {
-        console.warn("Could not fetch presigned preview URL:", err);
+        console.warn("Could not fetch preview:", err);
+        if (isMounted) setPreviewError(err?.message || "Failed to load file preview");
+        // Sync UI immediately if the file was pruned from cloud storage
+        if (err?.message?.toLowerCase().includes("cloud storage")) {
+          queryClient.invalidateQueries({ queryKey: ["group-files"] });
+          queryClient.invalidateQueries({ queryKey: ["groups"] });
+        }
       })
       .finally(() => {
         if (isMounted) setLoading(false);
@@ -404,8 +437,8 @@ export function PreviewModal({
 
   if (!file) return null;
 
-  const isPdf = file.mimeType?.toLowerCase().includes("pdf") || file.originalName.toLowerCase().endsWith(".pdf");
-  const isImage = file.mimeType?.toLowerCase().startsWith("image/") || /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(file.originalName);
+  const isPdf = previewType === "pdf" || file.mimeType?.toLowerCase().includes("pdf") || file.originalName.toLowerCase().endsWith(".pdf");
+  const isImage = previewType === "image" || file.mimeType?.toLowerCase().startsWith("image/") || /\.(jpg|jpeg|png|gif|webp|svg|bmp)$/i.test(file.originalName);
   const downloadUrl = api.getDownloadUrl(file.id || file._id);
 
   return (
@@ -417,7 +450,20 @@ export function PreviewModal({
               <Icon name="arrowLeft" size={18} />
             </button>
             <div>
-              <strong className="preview-filename">{file.originalName}</strong>
+              <strong
+                className="preview-filename"
+                draggable
+                title="Drag file name to a new tab or window to open"
+                onDragStart={(e) => {
+                  const fileId = file.id || file._id;
+                  const url = `${window.location.origin}/app/preview/${fileId}`;
+                  e.dataTransfer.effectAllowed = "copyLink";
+                  e.dataTransfer.setData("text/uri-list", url);
+                  e.dataTransfer.setData("text/plain", url);
+                }}
+              >
+                {file.originalName}
+              </strong>
               <div className="preview-submeta">
                 <span className="badge-group">{file.groupId?.name || "Group"}</span>
                 <span>Uploaded by {file.uploadedBy?.name || "Member"}</span>
@@ -427,6 +473,18 @@ export function PreviewModal({
           </div>
 
           <div className="preview-actions">
+            {previewUrl && isPdf && (
+              <a
+                href={previewUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-secondary"
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "none", padding: "7px 12px", borderRadius: 8 }}
+              >
+                <Icon name="eye" size={15} />
+                <span>Open in Tab</span>
+              </a>
+            )}
             <a
               href={downloadUrl}
               className="btn-primary"
@@ -446,7 +504,15 @@ export function PreviewModal({
           {loading ? (
             <div className="preview-loading">
               <div className="spinner" />
-              <span>Loading preview from Cloudflare R2...</span>
+              <span>Loading preview...</span>
+            </div>
+          ) : previewError ? (
+            <div className="preview-unavailable">
+              <div className="unavailable-icon">
+                <Icon name="fileText" size={32} />
+              </div>
+              <h3>Could not load preview</h3>
+              <p>{previewError}</p>
             </div>
           ) : isPdf && previewUrl ? (
             <iframe
@@ -457,6 +523,40 @@ export function PreviewModal({
           ) : isImage && previewUrl ? (
             <div className="preview-image-wrap">
               <img src={previewUrl} alt={file.originalName} />
+            </div>
+          ) : previewType === "html" && previewHtml !== null ? (
+            <div className="preview-docx-wrap">
+              <div
+                className="preview-docx-sheet"
+                dangerouslySetInnerHTML={{ __html: previewHtml || "<p>Document appears empty.</p>" }}
+              />
+            </div>
+          ) : previewType === "slides" && previewSlides ? (
+            <div className="preview-slides-deck">
+              {previewSlides.length === 0 ? (
+                <div className="preview-unavailable">
+                  <h3>No slide text found</h3>
+                  <p>Download the presentation to view embedded media slides.</p>
+                </div>
+              ) : (
+                previewSlides.map((slide) => (
+                  <div key={slide.slideNumber} className="preview-slide-card">
+                    <div className="preview-slide-num">Slide {slide.slideNumber}</div>
+                    <h3 className="preview-slide-title">{slide.title}</h3>
+                    {slide.bullets.length > 0 && (
+                      <ul className="preview-slide-bullets">
+                        {slide.bullets.map((b, idx) => (
+                          <li key={idx}>{b}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          ) : previewType === "text" && previewText !== null ? (
+            <div className="preview-code-wrap">
+              <pre className="preview-code-viewer">{previewText}</pre>
             </div>
           ) : (
             <div className="preview-unavailable">

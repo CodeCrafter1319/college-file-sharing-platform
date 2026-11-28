@@ -14,7 +14,7 @@ const otpSchema = new mongoose.Schema({
   },
   purpose: {
     type: String,
-    enum: ['registration', 'password_reset'],
+    enum: ['registration', 'password_reset', 'email_change'],
     default: 'registration',
   },
   createdAt: {

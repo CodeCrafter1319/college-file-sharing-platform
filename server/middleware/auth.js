@@ -29,6 +29,11 @@ const requireAuth = async (req, res, next) => {
       return res.status(403).json({ message: 'Account has been deactivated. Please contact support.' });
     }
 
+    const currentTokenVersion = user.tokenVersion || 0;
+    if (currentTokenVersion > 0 && decoded.tokenVersion !== currentTokenVersion) {
+      return res.status(401).json({ message: 'Session invalidated. Please sign in again.' });
+    }
+
     req.user = {
       id: user._id.toString(),
       _id: user._id.toString(),

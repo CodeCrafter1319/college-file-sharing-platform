@@ -18,6 +18,17 @@ const fileSchema = new mongoose.Schema({
     required: true,
     index: true,
   },
+  // Thumbnail metadata (binary data is stored in Cloudflare R2, never in MongoDB)
+  thumbnailKey: { type: String, default: '' },
+  thumbnailStatus: {
+    type: String,
+    enum: ['pending', 'processing', 'completed', 'failed', 'not_applicable'],
+    default: 'pending',
+    index: true,
+  },
+  thumbnailVersion: { type: Number, default: 1 },
+  thumbnailGeneratedAt: { type: Date, default: null },
+  thumbnailError: { type: String, default: '' },
   // Backward compatibility fields
   spaceId: { type: String, default: '' },
   subjectId: { type: String, default: '' },
@@ -26,5 +37,6 @@ const fileSchema = new mongoose.Schema({
 
 fileSchema.index({ groupId: 1, createdAt: -1 });
 fileSchema.index({ uploadedBy: 1, createdAt: -1 });
+fileSchema.index({ thumbnailStatus: 1, createdAt: 1 });
 
 module.exports = mongoose.model('File', fileSchema);

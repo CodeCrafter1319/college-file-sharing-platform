@@ -3,6 +3,13 @@ const RAW_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 const CLEAN_API_URL = RAW_API_URL.replace(/\/+$/, '');
 const API_URL = CLEAN_API_URL.endsWith('/api') ? CLEAN_API_URL : `${CLEAN_API_URL}/api`;
 
+export interface NotificationPreferences {
+  newFileUploaded: boolean;
+  groupAnnouncements: boolean;
+  addedToGroup: boolean;
+  emailNotifications: boolean;
+}
+
 export interface User {
   id: string;
   _id: string;
@@ -11,7 +18,10 @@ export interface User {
   avatar?: string;
   role?: string;
   isVerified?: boolean;
+  isActive?: boolean;
+  notificationPreferences?: NotificationPreferences;
   createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Group {
@@ -57,6 +67,10 @@ export interface FileItem {
     inviteCode: string;
   };
   storageKey?: string;
+  thumbnailKey?: string;
+  thumbnailUrl?: string | null;
+  thumbnailStatus?: 'pending' | 'processing' | 'completed' | 'failed' | 'not_applicable';
+  thumbnailVersion?: number;
   createdAt: string;
   canDelete?: boolean;
 }
@@ -448,10 +462,13 @@ export const api = {
   },
 
   // Files
-  uploadFile: async (groupId: string, file: File): Promise<{ message: string; file: FileItem }> => {
+  uploadFile: async (groupId: string, file: File, thumbnail?: Blob | null): Promise<{ message: string; file: FileItem }> => {
     const formData = new FormData();
     formData.append('groupId', groupId);
     formData.append('file', file);
+    if (thumbnail) {
+      formData.append('thumbnail', thumbnail, 'thumbnail.webp');
+    }
 
     const res = await fetch(`${API_URL}/files/upload`, {
       method: 'POST',
@@ -462,14 +479,46 @@ export const api = {
     return res.json();
   },
 
-  getGroupFiles: async (groupId: string, params?: { q?: string; type?: string; sort?: string; uploaderId?: string }): Promise<FileItem[]> => {
+  getGroupFiles: async (
+    groupId: string,
+    params?: { q?: string; type?: string; sort?: string; uploaderId?: string; page?: number; limit?: number }
+  ): Promise<FileItem[]> => {
     const query = new URLSearchParams();
     if (params?.q) query.append('q', params.q);
     if (params?.type && params.type !== 'all') query.append('type', params.type);
     if (params?.sort) query.append('sort', params.sort);
     if (params?.uploaderId) query.append('uploaderId', params.uploaderId);
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.limit) query.append('limit', String(params.limit));
 
     const res = await fetch(`${API_URL}/files/group/${groupId}?${query.toString()}`, {
+      headers: getHeaders(),
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  getGroupFilesPaginated: async (
+    groupId: string,
+    params?: { q?: string; type?: string; sort?: string; uploaderId?: string; page?: number; limit?: number }
+  ): Promise<{ files: FileItem[]; pagination: { page: number; limit: number; total: number; totalPages: number; hasMore: boolean } }> => {
+    const query = new URLSearchParams({ paginated: 'true' });
+    if (params?.q) query.append('q', params.q);
+    if (params?.type && params.type !== 'all') query.append('type', params.type);
+    if (params?.sort) query.append('sort', params.sort);
+    if (params?.uploaderId) query.append('uploaderId', params.uploaderId);
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.limit) query.append('limit', String(params.limit));
+
+    const res = await fetch(`${API_URL}/files/group/${groupId}?${query.toString()}`, {
+      headers: getHeaders(),
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  getThumbnailStatus: async (fileId: string): Promise<{ thumbnailStatus: string; thumbnailUrl: string | null }> => {
+    const res = await fetch(`${API_URL}/files/${fileId}/thumbnail`, {
       headers: getHeaders(),
     });
     if (!res.ok) throw new Error(await getError(res));
@@ -531,7 +580,14 @@ export const api = {
     return `${API_URL}/files/${fileId}/download?token=${getAuthToken()}&redirect=true`;
   },
 
-  getPreview: async (fileId: string): Promise<{ previewUrl: string; file: FileItem }> => {
+  getPreview: async (fileId: string): Promise<{
+    previewUrl: string;
+    previewType?: 'pdf' | 'image' | 'html' | 'slides' | 'text' | 'unsupported';
+    previewHtml?: string | null;
+    previewSlides?: { slideNumber: number; title: string; bullets: string[] }[] | null;
+    previewText?: string | null;
+    file: FileItem;
+  }> => {
     const res = await fetch(`${API_URL}/files/${fileId}/preview`, {
       headers: getHeaders(),
     });
@@ -549,6 +605,93 @@ export const api = {
   // User Profile
   getUserProfile: async (userId: string): Promise<{ user: User; commonGroups: Group[]; files: FileItem[]; isSelf: boolean }> => {
     const res = await fetch(`${API_URL}/users/${userId}`, { headers: getHeaders() });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  // Account Management
+  uploadAvatar: async (file: File): Promise<{ message: string; user: User }> => {
+    const formData = new FormData();
+    formData.append('avatar', file);
+    const res = await fetch(`${API_URL}/users/account/avatar`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: formData,
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  removeAvatar: async (): Promise<{ message: string; user: User }> => {
+    const res = await fetch(`${API_URL}/users/account/avatar`, {
+      method: 'DELETE',
+      headers: getHeaders(),
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  requestEmailChange: async (newEmail: string): Promise<{ message: string; email: string }> => {
+    const res = await fetch(`${API_URL}/users/account/change-email/request`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ newEmail }),
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  verifyEmailChange: async (newEmail: string, otp: string): Promise<{ message: string; token: string; user: User }> => {
+    const res = await fetch(`${API_URL}/users/account/change-email/verify`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ newEmail, otp }),
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  changePassword: async (data: {
+    currentPassword: string;
+    newPassword: string;
+    confirmPassword: string;
+  }): Promise<{ message: string }> => {
+    const res = await fetch(`${API_URL}/users/account/password`, {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  logoutAllDevices: async (): Promise<{ message: string }> => {
+    const res = await fetch(`${API_URL}/users/account/logout-all`, {
+      method: 'POST',
+      headers: getHeaders(),
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  updateNotificationPreferences: async (
+    prefs: NotificationPreferences
+  ): Promise<{ message: string; user: User }> => {
+    const res = await fetch(`${API_URL}/users/account/notifications`, {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify(prefs),
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  deleteAccount: async (password: string): Promise<{ success: boolean; message: string }> => {
+    const res = await fetch(`${API_URL}/users/account`, {
+      method: 'DELETE',
+      headers: getHeaders(),
+      body: JSON.stringify({ password }),
+    });
     if (!res.ok) throw new Error(await getError(res));
     return res.json();
   },

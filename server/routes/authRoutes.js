@@ -10,6 +10,7 @@ const Otp = require('../models/Otp');
 const { requireAuth } = require('../middleware/auth');
 const { authLimiter, otpLimiter } = require('../config/security');
 const { sendOtpEmail } = require('../services/emailService');
+const { getThumbnailPresignedUrl } = require('../services/storageService');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'dev_jwt_secret_must_change_in_production_32chars!';
 
@@ -23,6 +24,7 @@ const generateToken = (user) => {
       role: user.role,
       avatar: user.avatar || '',
       isVerified: user.isVerified,
+      tokenVersion: user.tokenVersion || 0,
     },
     JWT_SECRET,
     { expiresIn: '30d' }
@@ -391,15 +393,27 @@ router.get('/me', requireAuth, async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
+    const avatarUrl = user.avatarKey
+      ? await getThumbnailPresignedUrl(user.avatarKey).catch(() => user.avatar)
+      : user.avatar || '';
+
     res.json({
       id: user._id.toString(),
       _id: user._id.toString(),
       name: user.name,
       email: user.email,
-      avatar: user.avatar,
+      avatar: avatarUrl,
       role: user.role,
       isVerified: user.isVerified,
+      isActive: user.isActive !== false,
+      notificationPreferences: user.notificationPreferences || {
+        newFileUploaded: true,
+        groupAnnouncements: true,
+        addedToGroup: true,
+        emailNotifications: false,
+      },
       createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
     });
   } catch (error) {
     console.error('Fetch me error:', error);
@@ -416,8 +430,11 @@ router.put('/profile', requireAuth, async (req, res) => {
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    if (name && typeof name === 'string' && name.trim().length >= 2) {
-      user.name = name.trim().slice(0, 60);
+    if (name !== undefined) {
+      if (typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 60) {
+        return res.status(400).json({ message: 'Full name must be between 2 and 60 characters' });
+      }
+      user.name = name.trim();
     }
 
     if (avatar !== undefined) {
@@ -437,6 +454,9 @@ router.put('/profile', requireAuth, async (req, res) => {
     await user.save();
 
     const token = generateToken(user);
+    const avatarUrl = user.avatarKey
+      ? await getThumbnailPresignedUrl(user.avatarKey).catch(() => user.avatar)
+      : user.avatar || '';
 
     res.json({
       message: 'Profile updated successfully',
@@ -446,10 +466,18 @@ router.put('/profile', requireAuth, async (req, res) => {
         _id: user._id.toString(),
         name: user.name,
         email: user.email,
-        avatar: user.avatar,
+        avatar: avatarUrl,
         role: user.role,
         isVerified: user.isVerified,
+        isActive: user.isActive !== false,
+        notificationPreferences: user.notificationPreferences || {
+          newFileUploaded: true,
+          groupAnnouncements: true,
+          addedToGroup: true,
+          emailNotifications: false,
+        },
         createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
       },
     });
   } catch (error) {

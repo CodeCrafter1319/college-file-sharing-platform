@@ -1217,7 +1217,10 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
       {/* 4. Preview Modal */}
       <PreviewModal
         file={previewFile}
-        onClose={() => setPreviewFile(null)}
+        onClose={() => {
+          setPreviewFile(null);
+          queryClient.invalidateQueries({ queryKey: ["admin-files"] });
+        }}
       />
     </div>
   );

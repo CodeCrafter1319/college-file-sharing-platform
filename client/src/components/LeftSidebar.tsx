@@ -190,7 +190,7 @@ export function LeftSidebar({
                   }}
                 >
                   <Icon name="user" size={15} />
-                  <span>Account Settings</span>
+                  <span>My Account</span>
                 </button>
                 <button
                   className="dropdown-item danger"

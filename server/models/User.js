@@ -25,6 +25,10 @@ const userSchema = new mongoose.Schema({
     type: String,
     default: '',
   },
+  avatarKey: {
+    type: String,
+    default: '',
+  },
   role: {
     type: String,
     enum: ['user', 'admin'],
@@ -37,6 +41,16 @@ const userSchema = new mongoose.Schema({
   isActive: {
     type: Boolean,
     default: true,
+  },
+  tokenVersion: {
+    type: Number,
+    default: 0,
+  },
+  notificationPreferences: {
+    newFileUploaded: { type: Boolean, default: true },
+    groupAnnouncements: { type: Boolean, default: true },
+    addedToGroup: { type: Boolean, default: true },
+    emailNotifications: { type: Boolean, default: false },
   },
   lastLogin: {
     type: Date,

@@ -384,6 +384,7 @@ router.delete('/:id', requireAuth, async (req, res) => {
     for (const file of files) {
       try {
         if (file.storageKey) await deleteFromR2(file.storageKey);
+        if (file.thumbnailKey) await deleteFromR2(file.thumbnailKey);
       } catch (err) {
         console.warn('Error deleting R2 object:', err);
       }

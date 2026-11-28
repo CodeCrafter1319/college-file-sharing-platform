@@ -7,6 +7,7 @@ import { LandingPage } from "./pages/LandingPage";
 import { AuthPage } from "./pages/AuthPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { AdminPage } from "./pages/AdminPage";
+import { AccountPage } from "./pages/AccountPage";
 
 // Authenticated Application Components
 import { LeftSidebar } from "./components/LeftSidebar";
@@ -38,6 +39,60 @@ function PageLoadingBar({ active }: { active: boolean }) {
     <div className="global-page-loading-bar-wrap" aria-hidden="true">
       <div className="global-page-loading-bar" />
     </div>
+  );
+}
+
+// Standalone Preview Route (/app/preview/:fileId) for files dragged to a new tab or window
+function StandaloneFilePreview({
+  fileId,
+  onBack,
+}: {
+  fileId: string;
+  onBack: (groupId?: string) => void;
+}) {
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["standalone-preview", fileId],
+    queryFn: () => api.getPreview(fileId),
+    retry: 1,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="preview-container">
+        <div className="preview-body">
+          <div className="preview-loading">
+            <div className="spinner" />
+            <span>Loading file preview...</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !data?.file) {
+    return (
+      <div className="not-found-page-root">
+        <div className="not-found-card">
+          <h1 className="not-found-title">Preview Unavailable</h1>
+          <p className="not-found-desc">
+            {(error as Error)?.message || "Could not load the requested file."}
+          </p>
+          <div className="not-found-actions">
+            <button className="primary-btn" onClick={() => onBack()}>
+              Return to Workspace
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const targetGroupId = data.file.groupId?._id || (data.file.groupId as any)?.id;
+  return (
+    <PreviewModal
+      file={data.file}
+      onClose={() => onBack(targetGroupId)}
+    />
   );
 }
 
@@ -110,7 +165,7 @@ export function AppContent() {
 
     // Check if user was trying to access a protected URL before being redirected to login
     const savedRedirect = sessionStorage.getItem("redirect_after_login");
-    if (savedRedirect && savedRedirect.startsWith("/app")) {
+    if (savedRedirect && (savedRedirect.startsWith("/app") || savedRedirect.startsWith("/account") || savedRedirect.startsWith("/admin"))) {
       sessionStorage.removeItem("redirect_after_login");
       navigate(savedRedirect);
     } else {
@@ -140,6 +195,7 @@ export function AppContent() {
 
   // Active file preview & delete modals
   const [previewFile, setPreviewFile] = useState<FileItem | null>(null);
+  const [isReloadingAfterPreview, setIsReloadingAfterPreview] = useState(false);
   const [fileToDelete, setFileToDelete] = useState<FileItem | null>(null);
   const [isDeletingFile, setIsDeletingFile] = useState(false);
   const [isDeleteGroupModalOpen, setIsDeleteGroupModalOpen] = useState(false);
@@ -188,6 +244,7 @@ export function AppContent() {
   const {
     data: files = [],
     isLoading: isLoadingFiles,
+    isFetching: isFetchingFiles,
     refetch: refetchFiles,
   } = useQuery({
     queryKey: ["group-files", selectedGroupId, activeMemberFilter?.id],
@@ -312,6 +369,22 @@ export function AppContent() {
       return null;
     }
 
+    // Standalone Preview Route (/app/preview/:fileId) when dragged to a new tab or window
+    const standalonePreviewMatch = currentPath.match(/^\/app\/preview\/([a-zA-Z0-9_-]+)/);
+    if (standalonePreviewMatch) {
+      return (
+        <>
+          <PageLoadingBar active={isPageLoading} />
+          <div key={`standalone-preview-${standalonePreviewMatch[1]}`} className="page-transition-wrap">
+            <StandaloneFilePreview
+              fileId={standalonePreviewMatch[1]}
+              onBack={(gid) => navigate(gid ? `/app/groups/${gid}` : "/app")}
+            />
+          </div>
+        </>
+      );
+    }
+
     // Role check: Only system-level website administrators allowed
     if (user?.role !== "admin") {
       return (
@@ -345,6 +418,32 @@ export function AppContent() {
     );
   }
 
+  // 3b. ACCOUNT MANAGEMENT ROUTE: '/account'
+  if (normalizedPath === "/account") {
+    if (!isAuthenticated) {
+      sessionStorage.setItem("redirect_after_login", currentPath);
+      navigate("/login", true);
+      return null;
+    }
+
+    return (
+      <>
+        <PageLoadingBar active={isPageLoading} />
+        <div key="account-page" className="page-transition-wrap">
+          <AccountPage
+            user={user}
+            onUpdateUser={(updated) => {
+              setUser(updated);
+              setUserInfo(updated);
+            }}
+            onLogout={handleLogout}
+            onBackToFiles={() => navigate("/app")}
+          />
+        </div>
+      </>
+    );
+  }
+
   // 4. PROTECTED ROUTES: Starts with '/app'
   if (normalizedPath.startsWith("/app")) {
     // If not authenticated, save destination and redirect to /login
@@ -354,10 +453,26 @@ export function AppContent() {
       return null;
     }
 
+    // Standalone Preview Route (/app/preview/:fileId) when dragged to a new tab or window
+    const standalonePreviewMatch = currentPath.match(/^\/app\/preview\/([a-zA-Z0-9_-]+)/);
+    if (standalonePreviewMatch) {
+      return (
+        <>
+          <PageLoadingBar active={isPageLoading} />
+          <div key={`standalone-preview-${standalonePreviewMatch[1]}`} className="page-transition-wrap">
+            <StandaloneFilePreview
+              fileId={standalonePreviewMatch[1]}
+              onBack={(gid) => navigate(gid ? `/app/groups/${gid}` : "/app")}
+            />
+          </div>
+        </>
+      );
+    }
+
     // Render Authenticated FileShare Application (WhatsApp Web 3-Panel Workspace)
     return (
       <>
-        <PageLoadingBar active={isPageLoading} />
+        <PageLoadingBar active={isPageLoading || isFetchingFiles || isReloadingAfterPreview} />
         <div key="workspace-app" className="page-transition-wrap fileshare-app-root">
           <div className="fileshare-three-panel-layout">
           {/* PANEL 1: LEFT SIDEBAR (Width: 340px) */}
@@ -368,7 +483,7 @@ export function AppContent() {
               onSelectGroup={(groupId) => navigateToGroup(groupId)}
               onOpenCreateGroup={() => setCreateGroupOpen(true)}
               onOpenJoinGroup={() => setJoinGroupOpen(true)}
-              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenSettings={() => navigate("/account")}
               onOpenNotifications={() => setNotificationsOpen(true)}
               onOpenAdmin={() => navigate("/admin")}
               user={user}
@@ -387,7 +502,7 @@ export function AppContent() {
             <GroupWorkspace
               group={currentGroup}
               files={files}
-              isLoadingFiles={isLoadingFiles}
+              isLoadingFiles={isLoadingFiles || isReloadingAfterPreview}
               onUploadClick={() => setUploadOpen(true)}
               onPreviewFile={(f) => setPreviewFile(f)}
               onDeleteFile={(f) => setFileToDelete(f)}
@@ -460,7 +575,18 @@ export function AppContent() {
 
         <PreviewModal
           file={previewFile}
-          onClose={() => setPreviewFile(null)}
+          onClose={() => {
+            setPreviewFile(null);
+            setIsPageLoading(true);
+            setIsReloadingAfterPreview(true);
+            Promise.all([
+              queryClient.invalidateQueries({ queryKey: ["group-files"] }),
+              queryClient.invalidateQueries({ queryKey: ["groups"] }),
+              refetchFiles(),
+            ]).finally(() => {
+              setIsReloadingAfterPreview(false);
+            });
+          }}
         />
 
         <DeleteModal
