@@ -6550,9 +6550,9 @@ button {
   color: #FFFFFF;
 }
 .account-nav-item.active {
-  background: rgba(255, 122, 26, 0.14);
-  border-color: rgba(255, 122, 26, 0.4);
-  color: #FF7A1A;
+  background: #202023;
+  border-color: #36363A;
+  color: #FFFFFF;
   font-weight: 600;
 }
 .account-content-area {
