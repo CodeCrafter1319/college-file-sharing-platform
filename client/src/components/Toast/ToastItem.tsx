@@ -61,7 +61,6 @@ export function ToastItem({ toast, onDismiss }: ToastItemProps) {
 
       <div className="fs-toast-body">
         <div className="fs-toast-title">{toast.title}</div>
-        {toast.message && <div className="fs-toast-message">{toast.message}</div>}
         {toast.action && (
           <button
             type="button"

@@ -129,8 +129,7 @@ export function AccountPage({
     setErrorMsg("");
     showToast({
       type,
-      title: type === "success" ? "Account updated" : "Action failed",
-      message: text,
+      title: text,
     });
   };
 
