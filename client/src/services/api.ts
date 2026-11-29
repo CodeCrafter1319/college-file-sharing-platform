@@ -1004,6 +1004,21 @@ export const api = {
     }
   },
 
+  getNotifications: async (
+    limit = 5,
+    cursor?: string | null,
+    signal?: AbortSignal
+  ): Promise<{ notifications: ActivityItem[]; nextCursor: string | null; hasMore: boolean }> => {
+    const query = new URLSearchParams({ limit: String(limit) });
+    if (cursor) query.set('cursor', cursor);
+    const res = await fetch(`${API_URL}/notifications?${query.toString()}`, {
+      headers: getHeaders(),
+      signal,
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
   getAdminLogs: async (params?: { search?: string; category?: string; limit?: number }): Promise<{ logs: AdminLogItem[]; total: number }> => {
     const query = new URLSearchParams();
     if (params?.search) query.append('search', params.search);

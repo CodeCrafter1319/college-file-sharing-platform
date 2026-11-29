@@ -27,7 +27,7 @@ const activitySchema = new mongoose.Schema({
   },
 }, { timestamps: true });
 
-activitySchema.index({ groupId: 1, createdAt: -1 });
+activitySchema.index({ groupId: 1, createdAt: -1, _id: -1 });
 activitySchema.index({ userId: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Activity', activitySchema);

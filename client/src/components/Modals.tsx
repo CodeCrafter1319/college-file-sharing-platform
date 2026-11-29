@@ -1,6 +1,6 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Upload, Folder, CloudUpload, X, FileText, Loader2, Trash2 } from "lucide-react";
+import { Upload, Folder, CloudUpload, X, FileText, Loader2, Trash2, Bell, Users, RotateCcw } from "lucide-react";
 import { Icon, Avatar } from "./Icons";
 import { Group, FileItem, User, ActivityItem, api } from "../services/api";
 import { generateClientThumbnail } from "../utils/clientThumbnail";
@@ -910,7 +910,34 @@ export function SettingsModal({
   );
 }
 
-// 7. Notifications Modal
+// 7. Notifications Modal (Cursor-Based Infinite Scroll + Approved Black/Orange UI)
+function renderNotificationActionText(act: ActivityItem) {
+  const actorName = act.userId?.name || "Member";
+  const groupName = act.groupId?.name || "Group";
+  const fileName = act.fileId?.originalName;
+
+  let verb = "updated";
+  if (act.action === "uploaded_file") verb = "uploaded";
+  else if (act.action === "deleted_file") verb = "deleted";
+  else if (act.action === "joined_group") verb = "joined";
+  else if (act.action === "created_group") verb = "created";
+  else if (act.action === "removed_member") verb = "removed a member from";
+
+  return (
+    <>
+      <strong>{actorName}</strong> {verb}{" "}
+      {fileName ? `"${fileName}" ` : ""}
+      in <strong>{groupName}</strong>
+    </>
+  );
+}
+
+function NotificationCardIcon({ action }: { action: ActivityItem["action"] }) {
+  if (action === "uploaded_file") return <Upload size={18} strokeWidth={2} color="#FFFFFF" />;
+  if (action === "deleted_file") return <Trash2 size={18} strokeWidth={2} color="#FFFFFF" />;
+  return <Users size={18} strokeWidth={2} color="#FFFFFF" />;
+}
+
 export function NotificationsModal({
   isOpen,
   onClose,
@@ -918,81 +945,223 @@ export function NotificationsModal({
   isOpen: boolean;
   onClose: () => void;
 }) {
-  const [stats, setStats] = useState<{ recentActivity: ActivityItem[] } | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [notifications, setNotifications] = useState<ActivityItem[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
+  const isFetchingRef = useRef(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  const fetchPage = useCallback(async (cursorToUse: string | null, isInitial: boolean) => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
+    setError(null);
+    if (isInitial) setInitialLoading(true);
+    else setLoadingMore(true);
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    try {
+      const data = await api.getNotifications(5, cursorToUse, controller.signal);
+      if (controller.signal.aborted) return;
+
+      setNotifications((prev) => {
+        if (isInitial) return data.notifications || [];
+        const existingIds = new Set(prev.map((item) => item._id));
+        const uniqueNext = (data.notifications || []).filter((item) => !existingIds.has(item._id));
+        return [...prev, ...uniqueNext];
+      });
+      setNextCursor(data.nextCursor ?? null);
+      setHasMore(Boolean(data.hasMore));
+    } catch (err: any) {
+      if (err?.name === "AbortError" || controller.signal.aborted) return;
+      setError(err?.message || "Failed to load notifications.");
+    } finally {
+      isFetchingRef.current = false;
+      if (!controller.signal.aborted) {
+        if (isInitial) setInitialLoading(false);
+        else setLoadingMore(false);
+      }
+    }
+  }, []);
+
+  // Reset & fetch latest 5 whenever modal opens; abort on close/unmount
+  useEffect(() => {
+    if (!isOpen) {
+      abortControllerRef.current?.abort();
+      isFetchingRef.current = false;
+      setNotifications([]);
+      setNextCursor(null);
+      setHasMore(true);
+      setError(null);
+      setInitialLoading(false);
+      setLoadingMore(false);
+      return;
+    }
+
+    setNotifications([]);
+    setNextCursor(null);
+    setHasMore(true);
+    setError(null);
+    fetchPage(null, true);
+
+    return () => {
+      abortControllerRef.current?.abort();
+      isFetchingRef.current = false;
+    };
+  }, [isOpen, fetchPage]);
+
+  // Escape key dismissal
   useEffect(() => {
     if (!isOpen) return;
-    setLoading(true);
-    api.getDashboard()
-      .then((data) => setStats(data))
-      .catch((err) => console.error("Failed to load notifications:", err))
-      .finally(() => setLoading(false));
-  }, [isOpen]);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
+
+  // IntersectionObserver for infinite scrolling inside the modal list
+  useEffect(() => {
+    if (!isOpen || !hasMore || error || initialLoading) return;
+    const rootEl = scrollContainerRef.current;
+    const targetEl = sentinelRef.current;
+    if (!rootEl || !targetEl) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && hasMore && nextCursor && !isFetchingRef.current && !error) {
+          fetchPage(nextCursor, false);
+        }
+      },
+      { root: rootEl, rootMargin: "80px", threshold: 0.01 }
+    );
+
+    observer.observe(targetEl);
+    return () => observer.disconnect();
+  }, [isOpen, hasMore, nextCursor, error, initialLoading, fetchPage]);
 
   if (!isOpen) return null;
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-card" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div className="modal-title-wrap">
-            <div className="modal-icon-badge blue">
-              <Icon name="bell" size={18} />
+      <div
+        className="modal-card notif-modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="notif-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="notif-modal-header">
+          <div className="notif-modal-header-left">
+            <div className="notif-modal-bell-box" aria-hidden="true">
+              <Bell size={20} strokeWidth={2.1} color="#FF8500" />
             </div>
-            <div>
-              <h3>Recent Notifications</h3>
+            <span className="notif-modal-vsep" aria-hidden="true" />
+            <div className="notif-modal-headings">
+              <h3 id="notif-modal-title">Recent Notifications</h3>
               <p>Activity across all your groups</p>
             </div>
           </div>
-          <button className="modal-close-btn" onClick={onClose}>
-            <Icon name="x" size={16} />
+          <button
+            type="button"
+            className="notif-modal-close-x"
+            onClick={onClose}
+            aria-label="Close notifications"
+          >
+            <X size={20} />
           </button>
         </div>
 
-        <div className="notifications-modal-list" style={{ maxHeight: 360, overflowY: "auto", margin: "16px 0" }}>
-          {loading ? (
-            <div style={{ textAlign: "center", padding: 24, color: "#94A3B8" }}>Loading activity...</div>
-          ) : !stats?.recentActivity || stats.recentActivity.length === 0 ? (
-            <div style={{ textAlign: "center", padding: 24, color: "#94A3B8" }}>No recent notifications</div>
-          ) : (
-            stats.recentActivity.map((act) => (
-              <div
-                key={act._id}
-                style={{
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: 12,
-                  padding: "10px 12px",
-                  borderRadius: 8,
-                  marginBottom: 6,
-                  backgroundColor: "rgba(255, 255, 255, 0.03)",
-                  fontSize: 13,
-                }}
-              >
-                <div style={{ color: "#FF7A1A", marginTop: 2 }}>
-                  <Icon name={act.action.includes("upload") ? "upload" : "users"} size={16} />
-                </div>
-                <div>
-                  <div>
-                    <strong>{act.userId?.name || "Member"}</strong>{" "}
-                    {act.action === "uploaded_file" && "uploaded"}
-                    {act.action === "joined_group" && "joined"}
-                    {act.action === "created_group" && "created"}{" "}
-                    {act.fileId?.originalName ? `"${act.fileId.originalName}"` : ""}{" "}
-                    in <strong>{act.groupId?.name || "Group"}</strong>
-                  </div>
-                  <small style={{ color: "#94A3B8" }}>
-                    {new Date(act.createdAt).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })}
-                  </small>
-                </div>
+        <div className="notif-modal-list" ref={scrollContainerRef}>
+          {initialLoading ? (
+            <div className="notif-modal-state">
+              <Loader2 size={22} className="fs-toast-spin" color="#FF8500" />
+              <span>Loading notifications...</span>
+            </div>
+          ) : notifications.length === 0 && !error ? (
+            <div className="notif-modal-empty">
+              <div className="notif-modal-empty-icon">
+                <Bell size={22} color="#FF8500" />
               </div>
-            ))
+              <strong>No notifications yet</strong>
+              <span>Activity from your groups will appear here.</span>
+            </div>
+          ) : (
+            <>
+              <div className="notif-modal-cards">
+                {notifications.map((act) => (
+                  <div key={act._id} className="notif-modal-item">
+                    <div className="notif-modal-item-icon" aria-hidden="true">
+                      <NotificationCardIcon action={act.action} />
+                    </div>
+                    <div className="notif-modal-item-body">
+                      <div className="notif-modal-item-text">
+                        {renderNotificationActionText(act)}
+                      </div>
+                      <time className="notif-modal-item-time" dateTime={act.createdAt}>
+                        {new Date(act.createdAt).toLocaleString(undefined, {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}
+                      </time>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {loadingMore && (
+                <div className="notif-modal-loading-more">
+                  <Loader2 size={16} className="fs-toast-spin" color="#FF8500" />
+                  <span>Loading more...</span>
+                </div>
+              )}
+
+              {error && (
+                <div className="notif-modal-error-bar">
+                  <span>{error}</span>
+                  <button
+                    type="button"
+                    className="notif-modal-retry-btn"
+                    onClick={() => fetchPage(nextCursor, notifications.length === 0)}
+                  >
+                    <RotateCcw size={13} />
+                    <span>Retry</span>
+                  </button>
+                </div>
+              )}
+
+              {!hasMore && notifications.length > 0 && !error && (
+                <div className="notif-modal-end">You're all caught up.</div>
+              )}
+
+              <div ref={sentinelRef} className="notif-modal-sentinel" aria-hidden="true" />
+            </>
+          )}
+
+          {initialLoading === false && notifications.length === 0 && error && (
+            <div className="notif-modal-error-bar">
+              <span>{error}</span>
+              <button
+                type="button"
+                className="notif-modal-retry-btn"
+                onClick={() => fetchPage(null, true)}
+              >
+                <RotateCcw size={13} />
+                <span>Retry</span>
+              </button>
+            </div>
           )}
         </div>
 
-        <div className="modal-footer">
-          <button type="button" className="btn-secondary" onClick={onClose}>
+        <div className="notif-modal-footer">
+          <button type="button" className="notif-modal-btn-close" onClick={onClose}>
             Close
           </button>
         </div>
