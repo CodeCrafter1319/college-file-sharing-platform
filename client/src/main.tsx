@@ -152,37 +152,75 @@ window.addEventListener('unhandledrejection', (event) => {
   }
 });
 
-// Track Vite HMR disconnect while tab is backgrounded
-let hmrDisconnected = false;
+// Track Vite HMR errors/restarts and production deployments without reloading on normal Alt+Tab
+const LONG_IDLE_MS = 30 * 60 * 1000; // 30 minutes
+let hiddenSince: number | null = null;
+let hmrNeedsReload = false;
+
 if (import.meta.hot) {
+  import.meta.hot.on('vite:error', () => {
+    hmrNeedsReload = true;
+  });
   import.meta.hot.on('vite:ws:disconnect', () => {
-    hmrDisconnected = true;
+    // Only mark for reload if the server actually went down while away
+    hmrNeedsReload = true;
   });
   import.meta.hot.on('vite:ws:connect', () => {
-    if (hmrDisconnected) {
-      hmrDisconnected = false;
+    if (hmrNeedsReload && document.visibilityState === 'visible') {
+      hmrNeedsReload = false;
       safeAutoReload();
     }
   });
 }
 
-// Recover automatically when returning to an idle/blank tab
-const checkAndRecoverBlankTab = () => {
+// Capture current production bundle script src to detect new deployments
+const initialModuleScriptSrc =
+  Array.from(document.querySelectorAll('script[type="module"]'))
+    .map((el) => el.getAttribute('src') || '')
+    .find((src) => src.includes('/assets/')) || '';
+
+async function hasNewDeployment(): Promise<boolean> {
+  if (!initialModuleScriptSrc) return false; // Dev mode uses Vite HMR
+  try {
+    const res = await fetch('/index.html', { cache: 'no-store' });
+    if (!res.ok) return false;
+    const html = await res.text();
+    return !html.includes(initialModuleScriptSrc);
+  } catch {
+    return false;
+  }
+}
+
+const checkAndRecoverIfNeeded = () => {
+  if (document.visibilityState === 'hidden') {
+    hiddenSince = Date.now();
+    return;
+  }
   if (document.visibilityState && document.visibilityState !== 'visible') return;
-  window.setTimeout(() => {
+
+  const idleDuration = hiddenSince ? Date.now() - hiddenSince : 0;
+  hiddenSince = null;
+
+  window.setTimeout(async () => {
     const rootEl = document.getElementById('root');
-    if (!rootEl || rootEl.childElementCount === 0 || hmrDisconnected) {
+    const isBlank = !rootEl || rootEl.childElementCount === 0;
+
+    if (isBlank || hmrNeedsReload || idleDuration >= LONG_IDLE_MS) {
+      hmrNeedsReload = false;
+      safeAutoReload();
+      return;
+    }
+
+    if (await hasNewDeployment()) {
       safeAutoReload();
     }
   }, 150);
 };
 
-document.addEventListener('visibilitychange', checkAndRecoverBlankTab);
+document.addEventListener('visibilitychange', checkAndRecoverIfNeeded);
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) {
-    safeAutoReload();
-  } else {
-    checkAndRecoverBlankTab();
+    checkAndRecoverIfNeeded();
   }
 });
 
