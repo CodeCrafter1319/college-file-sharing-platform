@@ -47,9 +47,16 @@ function getFileCategory(originalName, mimeType) {
   return 'Other';
 }
 
-// Helper: Scope files to all File documents currently in the database
+// Helper: Scope files strictly to existing groups and existing uploaders (keeps DB, Groups, R2, and Admin in sync)
 async function getActiveFileScopeQuery() {
-  return {};
+  const [groupIds, userIds] = await Promise.all([
+    Group.distinct('_id'),
+    User.distinct('_id'),
+  ]);
+  return {
+    groupId: { $in: groupIds },
+    uploadedBy: { $in: userIds },
+  };
 }
 
 // ==============================================================
@@ -676,20 +683,18 @@ router.get('/files', async (req, res) => {
 // Delete File permanently (Moderation)
 router.delete('/files/:id', async (req, res) => {
   try {
-    const file = await File.findById(req.params.id);
+    const file = await File.findById(req.params.id).lean();
     if (!file) {
       return res.status(404).json({ message: 'File not found' });
     }
 
-    if (file.storageKey) {
-      try {
-        await deleteFromR2(file.storageKey);
-      } catch (err) {
-        console.warn('R2 deletion warning:', err.message);
-      }
-    }
-
-    await File.deleteOne({ _id: file._id });
+    await deleteFileAssets(file);
+    const convIds = await AIConversation.find({ fileId: file._id }).distinct('_id');
+    await Promise.all([
+      AIMessage.deleteMany({ conversationId: { $in: convIds } }),
+      AIConversation.deleteMany({ fileId: file._id }),
+      File.deleteOne({ _id: file._id }),
+    ]);
 
     // Record activity
     await Activity.create({
