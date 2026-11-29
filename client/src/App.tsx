@@ -321,8 +321,12 @@ export function AppContent() {
   // ==============================================================
   const normalizedPath = currentPath.toLowerCase().replace(/\/+$/, "") || "/";
 
-  // 1. PUBLIC ROUTE: Landing Page ('/')
+  // 1. PUBLIC ROUTE: Landing Page ('/') — redirect logged-in users directly to '/app'
   if (normalizedPath === "/") {
+    if (isAuthenticated) {
+      navigate("/app", true);
+      return null;
+    }
     return (
       <>
         <PageLoadingBar active={isPageLoading} />

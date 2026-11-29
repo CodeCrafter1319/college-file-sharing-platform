@@ -1478,13 +1478,15 @@ button {
   transition: background 0.15s;
 }
 .card-context-item:hover {
-  background: var(--bg-sidebar-hover);
+  background: rgba(255, 122, 26, 0.14);
+  color: #FF7A1A;
 }
 .card-context-item.danger {
   color: var(--danger);
 }
 .card-context-item.danger:hover {
-  background: rgba(239, 68, 68, 0.14);
+  background: rgba(255, 122, 26, 0.14);
+  color: #FF7A1A;
 }
 
 /* File Card Bottom Details */
@@ -1534,21 +1536,25 @@ button {
   overflow: hidden;
 }
 .file-list-header-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(130px, 1.1fr) 88px 104px 104px;
   align-items: center;
-  padding: 10px 16px;
+  gap: 14px;
+  padding: 11px 16px;
   background: var(--bg-tertiary);
   border-bottom: 1px solid var(--border-primary);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--text-secondary);
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.4px;
 }
 .file-list-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(130px, 1.1fr) 88px 104px 104px;
   align-items: center;
-  padding: 10px 16px;
+  gap: 14px;
+  padding: 11px 16px;
   border-bottom: 1px solid var(--border-secondary);
   font-size: 13px;
   transition: background-color 0.18s ease, border-color 0.18s ease;
@@ -1572,11 +1578,12 @@ button {
 .file-list-row:hover {
   background: var(--bg-sidebar-hover);
 }
-.col-name { flex: 2; min-width: 0; }
-.col-uploader { flex: 1.2; min-width: 0; }
-.col-size { width: 90px; color: var(--text-muted); font-size: 12.5px; }
-.col-date { width: 110px; color: var(--text-muted); font-size: 12.5px; }
-.col-actions { width: 100px; display: flex; justify-content: flex-end; gap: 4px; }
+.col-name { min-width: 0; }
+.col-uploader { min-width: 0; overflow: hidden; }
+.col-uploader span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.col-size { color: var(--text-muted); font-size: 12.5px; white-space: nowrap; }
+.col-date { color: var(--text-muted); font-size: 12.5px; white-space: nowrap; }
+.col-actions { display: flex; justify-content: flex-end; gap: 6px; }
 
 .file-list-name-col {
   display: flex;
@@ -1614,12 +1621,12 @@ button {
   transition: all 0.15s;
 }
 .list-action-btn:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
+  background: rgba(255, 122, 26, 0.14);
+  color: #FF7A1A;
 }
 .list-action-btn.danger:hover {
-  background: rgba(239, 68, 68, 0.15);
-  color: var(--danger);
+  background: rgba(255, 122, 26, 0.14);
+  color: #FF7A1A;
 }
 
 /* ==============================================================
@@ -2811,6 +2818,28 @@ button {
   .toolbar-btn-upload {
     order: 5;
     margin-left: 0;
+    flex: 1;
+    justify-content: center;
+  }
+  .workspace-files-scroll-area {
+    padding: 12px 12px 24px;
+  }
+  .file-list-header-row {
+    display: none;
+  }
+  .file-list-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 12px 12px;
+  }
+  .file-list-row .col-uploader,
+  .file-list-row .col-size,
+  .file-list-row .col-date {
+    display: none;
+  }
+  .list-action-btn {
+    width: 32px;
+    height: 32px;
   }
 }
 

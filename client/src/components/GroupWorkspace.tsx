@@ -81,7 +81,23 @@ export function GroupWorkspace({
   const debouncedSearchQuery = useDebouncedValue(searchQuery, 260);
   const [typeFilter, setTypeFilter] = useState("all");
   const [sortOrder, setSortOrder] = useState<"newest" | "oldest" | "largest" | "smallest">("newest");
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [viewMode, setViewMode] = useState<"grid" | "list">(() =>
+    typeof window !== "undefined" && window.innerWidth <= 768 ? "list" : "grid"
+  );
+
+  // Automatically default to row-wise list view on mobile viewports
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 768px)");
+    const handleChange = (e: MediaQueryListEvent) => {
+      if (e.matches) {
+        setViewMode("list");
+      }
+    };
+    if (mq.matches) setViewMode("list");
+    mq.addEventListener("change", handleChange);
+    return () => mq.removeEventListener("change", handleChange);
+  }, []);
 
   const throttledPreviewFile = useThrottledCallback(onPreviewFile, 400);
   const throttledUploadClick = useThrottledCallback(onUploadClick, 500);
