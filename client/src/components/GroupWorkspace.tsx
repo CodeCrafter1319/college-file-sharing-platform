@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
+import { Sparkles } from "lucide-react";
 import { Icon, Avatar } from "./Icons";
 import { Group, FileItem, api } from "../services/api";
 import { getGroupVisual } from "./LeftSidebar";
@@ -20,6 +21,13 @@ interface GroupWorkspaceProps {
 }
 
 // Category & badge helper
+const SUPPORTED_AI_EXTS = new Set(["pdf", "doc", "docx", "ppt", "pptx", "txt", "xls", "xlsx"]);
+
+function isSupportedAIFile(name: string): boolean {
+  const ext = name.split(".").pop()?.toLowerCase() || "";
+  return SUPPORTED_AI_EXTS.has(ext);
+}
+
 export function getFileCategoryInfo(name: string, mime: string) {
   const ext = name.split(".").pop()?.toUpperCase() || "";
   const lowerName = name.toLowerCase();
@@ -517,6 +525,19 @@ export function GroupWorkspace({
                             <span>Download</span>
                           </a>
 
+                          {isSupportedAIFile(file.originalName) && (
+                            <button
+                              className="card-context-item ai-accent"
+                              onClick={() => {
+                                setOpenCardMenuId(null);
+                                window.open(`/ai-study/${fileId}`, "_blank", "noopener,noreferrer");
+                              }}
+                            >
+                              <Sparkles size={14} />
+                              <span>Analyze with AI</span>
+                            </button>
+                          )}
+
                           {(file.canDelete || group.role === "admin") && (
                             <button
                               className="card-context-item danger"
@@ -637,6 +658,16 @@ export function GroupWorkspace({
                     >
                       <Icon name="download" size={15} />
                     </a>
+
+                    {isSupportedAIFile(file.originalName) && (
+                      <button
+                        className="list-action-btn ai-accent"
+                        title="Analyze with AI"
+                        onClick={() => window.open(`/ai-study/${fileId}`, "_blank", "noopener,noreferrer")}
+                      >
+                        <Sparkles size={15} />
+                      </button>
+                    )}
 
                     {(file.canDelete || group.role === "admin") && (
                       <button

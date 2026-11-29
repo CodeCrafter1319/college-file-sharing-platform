@@ -8,6 +8,7 @@ import { AuthPage } from "./pages/AuthPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { AdminPage } from "./pages/AdminPage";
 import { AccountPage } from "./pages/AccountPage";
+import { AIStudyPage } from "./pages/AIStudyPage";
 
 // Authenticated Application Components
 import { LeftSidebar } from "./components/LeftSidebar";
@@ -442,6 +443,28 @@ export function AppContent() {
             }}
             onLogout={handleLogout}
             onBackToFiles={() => navigate("/app")}
+          />
+        </div>
+      </>
+    );
+  }
+
+  // 3c. AI STUDY ASSISTANT ROUTE: '/ai-study/:fileId'
+  const aiStudyMatch = normalizedPath.match(/^\/ai-study\/([a-zA-Z0-9_-]+)/);
+  if (aiStudyMatch) {
+    if (!isAuthenticated) {
+      sessionStorage.setItem("redirect_after_login", currentPath);
+      navigate("/login", true);
+      return null;
+    }
+
+    return (
+      <>
+        <PageLoadingBar active={isPageLoading} />
+        <div key={`ai-study-${aiStudyMatch[1]}`} className="page-transition-wrap">
+          <AIStudyPage
+            fileId={aiStudyMatch[1]}
+            onBack={(gid) => navigate(gid ? `/app/groups/${gid}` : "/app")}
           />
         </div>
       </>

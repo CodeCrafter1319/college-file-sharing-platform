@@ -814,9 +814,248 @@ export const api = {
     return res.json();
   },
 
+  // FileShare AI Study Assistant
+  startAIAnalysis: async (fileId: string, retry = false): Promise<AIAnalysisStatusResponse> => {
+    const res = await fetch(`${API_URL}/ai/analyze/${fileId}`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ retry }),
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  getAIAnalysisStatus: async (fileId: string): Promise<AIAnalysisStatusResponse> => {
+    const res = await fetch(`${API_URL}/ai/analysis/${fileId}/status`, {
+      headers: getHeaders(),
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  listAIConversations: async (fileId: string): Promise<{ conversations: AIConversationItem[] }> => {
+    const res = await fetch(`${API_URL}/ai/conversations?fileId=${encodeURIComponent(fileId)}`, {
+      headers: getHeaders(),
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  createAIConversation: async (
+    fileId: string,
+    title?: string,
+    answerMode: 'document_only' | 'document_plus_general' = 'document_only'
+  ): Promise<{ conversation: AIConversationItem }> => {
+    const res = await fetch(`${API_URL}/ai/conversations`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ fileId, title, answerMode }),
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  updateAIConversation: async (
+    conversationId: string,
+    data: { title?: string; answerMode?: 'document_only' | 'document_plus_general' }
+  ): Promise<{ conversation: AIConversationItem }> => {
+    const res = await fetch(`${API_URL}/ai/conversations/${conversationId}`, {
+      method: 'PATCH',
+      headers: getHeaders(),
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  deleteAIConversation: async (conversationId: string): Promise<{ message: string }> => {
+    const res = await fetch(`${API_URL}/ai/conversations/${conversationId}`, {
+      method: 'DELETE',
+      headers: getHeaders(),
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  getAIMessages: async (
+    conversationId: string
+  ): Promise<{ conversation: AIConversationItem; messages: AIMessageItem[] }> => {
+    const res = await fetch(`${API_URL}/ai/conversations/${conversationId}/messages`, {
+      headers: getHeaders(),
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  streamAIChatMessage: async (
+    conversationId: string,
+    message: string,
+    answerMode: 'document_only' | 'document_plus_general',
+    handlers: {
+      onChunk: (text: string) => void;
+      onDone: (payload: { userMessage: AIMessageItem; assistantMessage: AIMessageItem; conversation: AIConversationItem }) => void;
+      onError: (msg: string) => void;
+    },
+    signal?: AbortSignal
+  ): Promise<void> => {
+    const res = await fetch(`${API_URL}/ai/conversations/${conversationId}/messages`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ message, answerMode }),
+      signal,
+    });
+
+    if (!res.ok) {
+      throw new Error(await getError(res));
+    }
+
+    const reader = res.body?.getReader();
+    if (!reader) throw new Error('Streaming not supported by browser');
+
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let currentEvent = 'message';
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        if (line.startsWith('event:')) {
+          currentEvent = line.slice(6).trim();
+        } else if (line.startsWith('data:')) {
+          const rawJson = line.slice(5).trim();
+          try {
+            const parsed = JSON.parse(rawJson);
+            if (currentEvent === 'chunk' && typeof parsed.text === 'string') {
+              handlers.onChunk(parsed.text);
+            } else if (currentEvent === 'done') {
+              handlers.onDone(parsed);
+            } else if (currentEvent === 'error') {
+              handlers.onError(parsed.message || 'Streaming error');
+            }
+          } catch {
+            // Ignore partial JSON frames
+          }
+        }
+      }
+    }
+  },
+
   getAdminStorage: async (): Promise<AdminStorageTelemetry> => {
     const res = await fetch(`${API_URL}/admin/storage`, { headers: getHeaders() });
     if (!res.ok) throw new Error(await getError(res));
     return res.json();
   },
 };
+
+export interface AISourceReference {
+  pageNumber: number;
+  sectionTitle: string;
+  excerpt: string;
+}
+
+export interface AIAnalysisData {
+  overview: {
+    title: string;
+    subject: string;
+    introduction: string;
+    summary: string;
+    topicsCovered: string[];
+    structure: string[];
+  };
+  detailedExplanation: Array<{
+    topic: string;
+    explanation: string;
+    example?: string;
+    terminology?: string[];
+    pageReference?: string;
+  }>;
+  importantPoints: {
+    facts: string[];
+    definitions: Array<{ term: string; definition: string }>;
+    formulas: string[];
+    comparisons: Array<{ title: string; points: string[] }>;
+    keyObservations: string[];
+  };
+  chapterWise: Array<{
+    chapterTitle: string;
+    summary: string;
+    detailedTopics: string[];
+    definitions: Array<{ term: string; definition: string }>;
+    keyPoints: string[];
+    examples: string[];
+    pageReferences: string;
+    potentialExamQuestions: string[];
+  }>;
+  examPreparation: {
+    disclaimer: string;
+    twoMarkQuestions: Array<{ question: string; answer: string }>;
+    fiveMarkQuestions: Array<{ question: string; answer: string }>;
+    eightTenMarkQuestions: Array<{ question: string; answer: string }>;
+    comparisonQuestions: Array<{ question: string; answer: string }>;
+    mcqs: Array<{
+      question: string;
+      options: string[];
+      correctAnswer: string;
+      explanation: string;
+    }>;
+  };
+  quickRevision: {
+    shortNotes: string[];
+    formulaSheet: string[];
+    keyDifferences: string[];
+    lastMinuteSummary: string;
+  };
+}
+
+export interface AIAnalysisStatusResponse {
+  cached?: boolean;
+  status: 'not_started' | 'queued' | 'extracting' | 'analyzing' | 'completed' | 'failed';
+  progressStage: string;
+  errorMessage?: string | null;
+  provider: string;
+  model: string;
+  file: {
+    _id: string;
+    originalName: string;
+    fileSize: number;
+    mimeType: string;
+    groupId: string;
+    groupName: string;
+    createdAt?: string;
+  };
+  analysis?: AIAnalysisData | null;
+  totalPages?: number;
+  chunkCount?: number;
+  ocrUsed?: boolean;
+  completedAt?: string | null;
+}
+
+export interface AIConversationItem {
+  _id: string;
+  fileId: string;
+  groupId: string;
+  userId: string;
+  title: string;
+  answerMode: 'document_only' | 'document_plus_general';
+  messageCount: number;
+  lastMessageAt: string;
+  createdAt?: string;
+}
+
+export interface AIMessageItem {
+  _id: string;
+  conversationId: string;
+  sender: 'user' | 'assistant';
+  message: string;
+  answerMode?: 'document_only' | 'document_plus_general';
+  sourceReferences?: AISourceReference[];
+  createdAt: string;
+}
