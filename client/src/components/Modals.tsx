@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Upload, Folder, CloudUpload, X, FileText, Loader2, Trash2, Bell, Users, RotateCcw } from "lucide-react";
+import { Upload, Folder, CloudUpload, X, FileText, Loader2, Trash2, Bell, Users, RotateCcw, Plus } from "lucide-react";
 import { Icon, Avatar } from "./Icons";
 import { Group, FileItem, User, ActivityItem, api } from "../services/api";
 import { generateClientThumbnail } from "../utils/clientThumbnail";
@@ -21,10 +21,22 @@ export function CreateGroupModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !loading) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, loading, onClose]);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     if (!name.trim()) {
       setError("Please enter a group name");
       return;
@@ -44,59 +56,86 @@ export function CreateGroupModal({
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div className="modal-title-wrap">
-            <div className="modal-icon-badge blue">
-              <Icon name="plus" size={18} />
+    <div className="modal-overlay" onClick={loading ? undefined : onClose}>
+      <div
+        className="modal-card create-group-modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-group-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="create-group-modal-header">
+          <div className="create-group-modal-header-left">
+            <div className="create-group-modal-icon-box" aria-hidden="true">
+              <Plus size={30} strokeWidth={2.4} color="#FF8500" />
             </div>
-            <div>
-              <h3>Create New Group</h3>
-              <p>Start a collaborative workspace and share files with members</p>
-            </div>
+            <span className="create-group-modal-vsep" aria-hidden="true" />
+            <h3 id="create-group-modal-title">Create New Group</h3>
           </div>
-          <button className="modal-close-btn" onClick={onClose}>
-            <Icon name="x" size={16} />
+          <button
+            type="button"
+            className="create-group-modal-close-btn"
+            onClick={onClose}
+            disabled={loading}
+            aria-label="Close create group modal"
+          >
+            <X size={20} />
           </button>
         </div>
 
         {error && <div className="modal-error-banner">{error}</div>}
 
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label>Group Name *</label>
+        <form onSubmit={handleSubmit} className="create-group-modal-form">
+          <div className="create-group-modal-field">
+            <label htmlFor="create-group-name-input">Group Name *</label>
             <input
+              id="create-group-name-input"
               type="text"
+              className="create-group-modal-input"
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g., CSE Semester 5, Web Dev Team, AI Lab"
+              placeholder="e.g., CSE Team"
+              disabled={loading}
               autoFocus
             />
           </div>
 
-          <div className="form-group">
-            <label>Description (Optional)</label>
+          <div className="create-group-modal-field">
+            <label htmlFor="create-group-desc-input">Description (Optional)</label>
             <textarea
-              rows={3}
+              id="create-group-desc-input"
+              className="create-group-modal-textarea"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="What is this group for? Share resources, syllabus, lecture notes..."
+              placeholder="e.g., Group details"
+              maxLength={500}
+              disabled={loading}
             />
           </div>
 
-          <div className="modal-info-note">
-            <Icon name="shield" size={16} />
-            <span>A permanent unique invite code will be automatically generated. You can share it anytime.</span>
-          </div>
-
-          <div className="modal-footer">
-            <button type="button" className="btn-secondary" onClick={onClose} disabled={loading}>
+          <div className="create-group-modal-footer">
+            <button
+              type="button"
+              className="create-group-modal-btn-cancel"
+              onClick={onClose}
+              disabled={loading}
+            >
               Cancel
             </button>
-            <button type="submit" className="btn-primary" disabled={loading || !name.trim()}>
-              {loading ? "Creating..." : "Create Group"}
+            <button
+              type="submit"
+              className="create-group-modal-btn-submit"
+              disabled={loading || !name.trim()}
+            >
+              {loading ? (
+                <span className="create-group-modal-btn-loading">
+                  <Loader2 size={16} className="fs-toast-spin" />
+                  <span>Creating...</span>
+                </span>
+              ) : (
+                <span>Create Group</span>
+              )}
             </button>
           </div>
         </form>
