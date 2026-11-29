@@ -9331,3 +9331,229 @@ button {
     justify-content: center;
   }
 }
+
+/* =========================================================
+   DELETE CONFIRMATION MODAL — ENTERPRISE BLACK & RED
+   ========================================================= */
+.modal-card.delete-modal-card {
+  width: min(840px, calc(100vw - 32px));
+  max-width: 840px;
+  padding: 56px;
+  background: #090909;
+  border: 1px solid #353535;
+  border-radius: 24px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78);
+  color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+  animation: deleteModalIn 0.2s ease-out forwards;
+}
+
+.delete-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.delete-modal-header-left {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  min-width: 0;
+}
+
+.delete-modal-icon-box {
+  width: 84px;
+  height: 84px;
+  border-radius: 18px;
+  background: #18181B;
+  border: 1px solid #2D2D33;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.delete-modal-vsep {
+  width: 1px;
+  height: 58px;
+  background: #353535;
+  flex-shrink: 0;
+}
+
+.delete-modal-headings {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.delete-modal-headings h3 {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #FFFFFF;
+}
+
+.delete-modal-headings p {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: #A0A0A0;
+}
+
+.delete-modal-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #A0A0A0;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+.delete-modal-close-btn:hover:not(:disabled),
+.delete-modal-close-btn:focus-visible {
+  background: #1D1D22;
+  color: #FFFFFF;
+  outline: none;
+}
+
+.delete-modal-message {
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: #E4E4E7;
+  word-break: break-word;
+}
+
+.delete-modal-filename {
+  font-weight: 600;
+  color: #FFFFFF;
+}
+
+.delete-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  margin-top: 4px;
+}
+
+.delete-modal-btn-cancel {
+  height: 62px;
+  padding: 0 30px;
+  border-radius: 14px;
+  background: #161618;
+  border: 1px solid #353535;
+  color: #FFFFFF;
+  font-size: 17px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+.delete-modal-btn-cancel:hover:not(:disabled) {
+  background: #232328;
+  border-color: #52525B;
+}
+.delete-modal-btn-cancel:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.delete-modal-btn-danger {
+  height: 62px;
+  padding: 0 34px;
+  border-radius: 14px;
+  background: #EF3038;
+  border: 1px solid #EF3038;
+  color: #FFFFFF;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+}
+.delete-modal-btn-danger:hover:not(:disabled) {
+  background: #DC262E;
+  border-color: #DC262E;
+  box-shadow: 0 8px 22px rgba(239, 48, 56, 0.28);
+}
+.delete-modal-btn-danger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.delete-modal-btn-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@keyframes deleteModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-card.delete-modal-card {
+    animation: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .modal-card.delete-modal-card {
+    width: calc(100vw - 32px);
+    padding: 24px 20px;
+    border-radius: 20px;
+    gap: 22px;
+  }
+  .delete-modal-header-left {
+    gap: 14px;
+  }
+  .delete-modal-icon-box {
+    width: 52px;
+    height: 52px;
+    border-radius: 12px;
+  }
+  .delete-modal-icon-box svg {
+    width: 22px;
+    height: 22px;
+  }
+  .delete-modal-vsep {
+    height: 38px;
+  }
+  .delete-modal-headings h3 {
+    font-size: 20px;
+  }
+  .delete-modal-headings p {
+    font-size: 14px;
+  }
+  .delete-modal-message {
+    font-size: 16px;
+  }
+  .delete-modal-footer {
+    flex-direction: column-reverse;
+    gap: 10px;
+  }
+  .delete-modal-btn-cancel,
+  .delete-modal-btn-danger {
+    width: 100%;
+    height: 48px;
+    font-size: 15px;
+    justify-content: center;
+  }
+}

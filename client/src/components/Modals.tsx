@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Upload, Folder, CloudUpload, X, FileText, Loader2 } from "lucide-react";
+import { Upload, Folder, CloudUpload, X, FileText, Loader2, Trash2 } from "lucide-react";
 import { Icon, Avatar } from "./Icons";
 import { Group, FileItem, User, ActivityItem, api } from "../services/api";
 import { generateClientThumbnail } from "../utils/clientThumbnail";
@@ -668,6 +668,19 @@ export function PreviewModal({
 }
 
 // 5. Delete Confirmation Modal
+function renderHighlightedMessage(msg: string) {
+  const parts = msg.split(/("[^"]+")/g);
+  return parts.map((part, idx) =>
+    part.startsWith('"') && part.endsWith('"') ? (
+      <strong key={idx} className="delete-modal-filename">
+        {part}
+      </strong>
+    ) : (
+      <React.Fragment key={idx}>{part}</React.Fragment>
+    )
+  );
+}
+
 export function DeleteModal({
   isOpen,
   title,
@@ -685,41 +698,77 @@ export function DeleteModal({
   onClose: () => void;
   loading?: boolean;
 }) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !loading) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, loading, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-card" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div className="modal-title-wrap">
-            <div className="modal-icon-badge danger">
-              <Icon name="trash" size={18} />
+    <div className="modal-overlay" onClick={loading ? undefined : onClose}>
+      <div
+        className="modal-card delete-modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="delete-modal-header">
+          <div className="delete-modal-header-left">
+            <div className="delete-modal-icon-box" aria-hidden="true">
+              <Trash2 size={32} strokeWidth={2} color="#FFFFFF" />
             </div>
-            <div>
-              <h3 style={{ color: "#EF4444" }}>{title}</h3>
+            <span className="delete-modal-vsep" aria-hidden="true" />
+            <div className="delete-modal-headings">
+              <h3 id="delete-modal-title">{title}</h3>
               <p>This action cannot be undone</p>
             </div>
           </div>
-          <button className="modal-close-btn" onClick={onClose} disabled={loading}>
-            <Icon name="x" size={16} />
+          <button
+            type="button"
+            className="delete-modal-close-btn"
+            onClick={onClose}
+            disabled={loading}
+            aria-label="Close confirmation modal"
+          >
+            <X size={22} />
           </button>
         </div>
 
-        <div style={{ margin: "16px 0", fontSize: 13, lineHeight: 1.6, color: "var(--text-secondary)" }}>
-          {message}
+        <div className="delete-modal-message">
+          {renderHighlightedMessage(message)}
         </div>
 
-        <div className="modal-footer">
-          <button type="button" className="btn-secondary" onClick={onClose} disabled={loading}>
+        <div className="delete-modal-footer">
+          <button
+            type="button"
+            className="delete-modal-btn-cancel"
+            onClick={onClose}
+            disabled={loading}
+          >
             Cancel
           </button>
           <button
             type="button"
-            className="btn-danger"
+            className="delete-modal-btn-danger"
             onClick={onConfirm}
             disabled={loading}
           >
-            {loading ? "Deleting..." : confirmLabel}
+            {loading ? (
+              <span className="delete-modal-btn-loading">
+                <Loader2 size={18} className="fs-toast-spin" />
+                <span>Deleting...</span>
+              </span>
+            ) : (
+              <span>{confirmLabel}</span>
+            )}
           </button>
         </div>
       </div>
