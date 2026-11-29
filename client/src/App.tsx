@@ -324,6 +324,10 @@ export function AppContent() {
       await api.deleteFile(fileToDelete.id || fileToDelete._id);
       queryClient.invalidateQueries({ queryKey: ["group-files", selectedGroupId] });
       queryClient.invalidateQueries({ queryKey: ["groups"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-files"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-metrics"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-storage"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-logs"] });
       setFileToDelete(null);
       showToast({
         type: "success",
@@ -348,6 +352,12 @@ export function AppContent() {
     try {
       await api.deleteGroup(selectedGroupId);
       queryClient.invalidateQueries({ queryKey: ["groups"] });
+      queryClient.invalidateQueries({ queryKey: ["group-files"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-groups"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-files"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-metrics"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-storage"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-logs"] });
       setIsDeleteGroupModalOpen(false);
       setIsGroupInfoOpen(false);
       showToast({

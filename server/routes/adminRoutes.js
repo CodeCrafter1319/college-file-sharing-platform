@@ -6,6 +6,7 @@ const path = require('path');
 
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { deleteFromR2 } = require('../services/storageService');
+const { deleteFileAndAssets, deleteGroupAndAllAssets } = require('../services/cleanupService');
 
 const User = require('../models/User');
 const Group = require('../models/Group');
@@ -571,25 +572,8 @@ router.delete('/groups/:id', async (req, res) => {
       return res.status(404).json({ message: 'Group not found' });
     }
 
-    // 1. Delete all group files from R2 storage and database
-    const files = await File.find({ groupId });
-    for (const file of files) {
-      if (file.storageKey) {
-        try {
-          await deleteFromR2(file.storageKey);
-        } catch (err) {
-          console.warn('R2 deletion warning during group delete:', err.message);
-        }
-      }
-    }
-    await File.deleteMany({ groupId });
-
-    // 2. Delete memberships and activities
-    await GroupMember.deleteMany({ groupId });
-    await Activity.deleteMany({ groupId });
-
-    // 3. Delete group record
-    await Group.deleteOne({ _id: groupId });
+    // 1. Delete all group files from R2 storage, thumbnails, AI artifacts, and database
+    await deleteGroupAndAllAssets(groupId);
 
     res.json({
       success: true,

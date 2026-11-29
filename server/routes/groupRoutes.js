@@ -8,6 +8,7 @@ const Activity = require('../models/Activity');
 const User = require('../models/User');
 const { requireAuth } = require('../middleware/auth');
 const { deleteFromR2 } = require('../services/storageService');
+const { deleteGroupAndAllAssets } = require('../services/cleanupService');
 
 // Generate unique 8-character uppercase invite code (e.g., CS5X8K2P)
 const generateInviteCode = async () => {
@@ -375,26 +376,11 @@ router.delete('/:id', requireAuth, async (req, res) => {
       role: 'admin',
     });
 
-    if (!callerMembership) {
+    if (!callerMembership && req.user.role !== 'admin') {
       return res.status(403).json({ message: 'Only group admin can delete this group' });
     }
 
-    // 1. Delete all R2 files
-    const files = await File.find({ groupId: group._id });
-    for (const file of files) {
-      try {
-        if (file.storageKey) await deleteFromR2(file.storageKey);
-        if (file.thumbnailKey) await deleteFromR2(file.thumbnailKey);
-      } catch (err) {
-        console.warn('Error deleting R2 object:', err);
-      }
-    }
-
-    // 2. Delete database records
-    await File.deleteMany({ groupId: group._id });
-    await GroupMember.deleteMany({ groupId: group._id });
-    await Activity.deleteMany({ groupId: group._id });
-    await Group.deleteOne({ _id: group._id });
+    await deleteGroupAndAllAssets(group._id);
 
     res.json({ success: true, message: 'Group and all associated files deleted successfully' });
   } catch (error) {
