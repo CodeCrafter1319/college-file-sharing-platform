@@ -6,7 +6,46 @@ import './index.css';
 const AUTO_RELOAD_KEY = 'fileshare_last_auto_reload';
 const RELOAD_COOLDOWN_MS = 8000;
 
+let isReloading = false;
+
+function showReloadTransitionOverlay() {
+  if (document.getElementById('fs-stale-reload-overlay')) return;
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const overlay = document.createElement('div');
+  overlay.id = 'fs-stale-reload-overlay';
+  overlay.setAttribute('role', 'status');
+  overlay.setAttribute('aria-live', 'polite');
+  overlay.style.cssText = [
+    'position:fixed',
+    'inset:0',
+    'z-index:99999',
+    'display:flex',
+    'flex-direction:column',
+    'align-items:center',
+    'justify-content:center',
+    'gap:14px',
+    'background:rgba(9,9,9,0.92)',
+    'color:#FFFFFF',
+    'font-family:system-ui,-apple-system,sans-serif',
+    'opacity:0',
+    `transition:${reducedMotion ? 'none' : 'opacity 220ms ease-out'}`,
+  ].join(';');
+
+  overlay.innerHTML = `
+    <div style="width:42px;height:42px;border-radius:50%;border:3px solid #2A2A30;border-top-color:#FF8500;animation:${
+      reducedMotion ? 'none' : 'spin 0.8s linear infinite'
+    };"></div>
+    <span style="font-size:14px;font-weight:500;color:#E4E4E7;letter-spacing:0.01em;">Refreshing FileShare...</span>
+  `;
+
+  document.body.appendChild(overlay);
+  requestAnimationFrame(() => {
+    overlay.style.opacity = '1';
+  });
+}
+
 function safeAutoReload(): boolean {
+  if (isReloading) return true;
   try {
     const last = Number(sessionStorage.getItem(AUTO_RELOAD_KEY) || '0');
     const now = Date.now();
@@ -17,7 +56,11 @@ function safeAutoReload(): boolean {
   } catch {
     // Ignore sessionStorage restrictions
   }
-  window.location.reload();
+  isReloading = true;
+  showReloadTransitionOverlay();
+  window.setTimeout(() => {
+    window.location.reload();
+  }, 320);
   return true;
 }
 
