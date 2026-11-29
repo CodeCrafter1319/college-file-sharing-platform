@@ -413,7 +413,12 @@ export function UploadModal({
               ) : (
                 <>
                   <div className="upload-modal-cloud-icon" aria-hidden="true">
-                    <CloudUpload size={34} strokeWidth={1.8} color="#FFFFFF" />
+                    <svg width="46" height="36" viewBox="0 0 48 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path
+                        d="M38.7 15.08C37.38 8.38 31.48 3.33 24.4 3.33C18.78 3.33 13.88 6.52 11.44 11.18C5.62 11.8 1.07 16.72 1.07 22.7C1.07 29.1 6.26 34.3 12.67 34.3H37.8C43.1 34.3 47.4 30 47.4 24.7C47.4 19.63 43.46 15.52 38.7 15.08ZM27.3 20.8V27.6H21.1V20.8H16.2L24.2 12.8L32.2 20.8H27.3Z"
+                        fill="#FFFFFF"
+                      />
+                    </svg>
                   </div>
                   <div className="upload-modal-drop-text">
                     <strong>Drag and drop your file here</strong>
