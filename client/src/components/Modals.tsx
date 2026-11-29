@@ -723,7 +723,7 @@ export function DeleteModal({
         <div className="delete-modal-header">
           <div className="delete-modal-header-left">
             <div className="delete-modal-icon-box" aria-hidden="true">
-              <Trash2 size={32} strokeWidth={2} color="#FFFFFF" />
+              <Trash2 size={21} strokeWidth={2} color="#FFFFFF" />
             </div>
             <span className="delete-modal-vsep" aria-hidden="true" />
             <div className="delete-modal-headings">
@@ -738,7 +738,7 @@ export function DeleteModal({
             disabled={loading}
             aria-label="Close confirmation modal"
           >
-            <X size={22} />
+            <X size={18} />
           </button>
         </div>
 

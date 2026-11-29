@@ -9336,17 +9336,17 @@ button {
    DELETE CONFIRMATION MODAL — ENTERPRISE BLACK & RED
    ========================================================= */
 .modal-card.delete-modal-card {
-  width: min(840px, calc(100vw - 32px));
-  max-width: 840px;
-  padding: 56px;
+  width: min(500px, calc(100vw - 32px));
+  max-width: 500px;
+  padding: 26px 28px;
   background: #090909;
   border: 1px solid #353535;
-  border-radius: 24px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78);
+  border-radius: 18px;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.75);
   color: #FFFFFF;
   display: flex;
   flex-direction: column;
-  gap: 36px;
+  gap: 20px;
   animation: deleteModalIn 0.2s ease-out forwards;
 }
 
@@ -9354,20 +9354,20 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 14px;
 }
 
 .delete-modal-header-left {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 14px;
   min-width: 0;
 }
 
 .delete-modal-icon-box {
-  width: 84px;
-  height: 84px;
-  border-radius: 18px;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
   background: #18181B;
   border: 1px solid #2D2D33;
   display: flex;
@@ -9378,7 +9378,7 @@ button {
 
 .delete-modal-vsep {
   width: 1px;
-  height: 58px;
+  height: 36px;
   background: #353535;
   flex-shrink: 0;
 }
@@ -9387,20 +9387,20 @@ button {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
 }
 
 .delete-modal-headings h3 {
   margin: 0;
-  font-size: 32px;
+  font-size: 19px;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.25;
   color: #FFFFFF;
 }
 
 .delete-modal-headings p {
   margin: 0;
-  font-size: 20px;
+  font-size: 13.5px;
   font-weight: 400;
   line-height: 1.35;
   color: #A0A0A0;
@@ -9410,9 +9410,9 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   background: transparent;
   border: 1px solid transparent;
   color: #A0A0A0;
@@ -9428,9 +9428,9 @@ button {
 }
 
 .delete-modal-message {
-  font-size: 22px;
+  font-size: 14.5px;
   font-weight: 400;
-  line-height: 1.5;
+  line-height: 1.55;
   color: #E4E4E7;
   word-break: break-word;
 }
@@ -9444,18 +9444,18 @@ button {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 16px;
-  margin-top: 4px;
+  gap: 12px;
+  margin-top: 2px;
 }
 
 .delete-modal-btn-cancel {
-  height: 44px;
-  padding: 0 22px;
+  height: 40px;
+  padding: 0 18px;
   border-radius: 10px;
   background: #161618;
   border: 1px solid #353535;
   color: #FFFFFF;
-  font-size: 14.5px;
+  font-size: 13.5px;
   font-weight: 500;
   cursor: pointer;
   transition: background-color 0.18s ease, border-color 0.18s ease;
@@ -9470,13 +9470,13 @@ button {
 }
 
 .delete-modal-btn-danger {
-  height: 44px;
-  padding: 0 24px;
+  height: 40px;
+  padding: 0 20px;
   border-radius: 10px;
   background: #EF3038;
   border: 1px solid #EF3038;
   color: #FFFFFF;
-  font-size: 14.5px;
+  font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
