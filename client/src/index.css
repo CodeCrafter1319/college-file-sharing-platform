@@ -1478,14 +1478,14 @@ button {
   transition: background 0.15s;
 }
 .card-context-item:hover {
-  background: rgba(255, 122, 26, 0.14);
+  background: var(--bg-hover);
   color: #FF7A1A;
 }
 .card-context-item.danger {
   color: var(--danger);
 }
 .card-context-item.danger:hover {
-  background: rgba(255, 122, 26, 0.14);
+  background: var(--bg-hover);
   color: #FF7A1A;
 }
 
@@ -1621,11 +1621,11 @@ button {
   transition: all 0.15s;
 }
 .list-action-btn:hover {
-  background: rgba(255, 122, 26, 0.14);
+  background: var(--bg-hover);
   color: #FF7A1A;
 }
 .list-action-btn.danger:hover {
-  background: rgba(255, 122, 26, 0.14);
+  background: var(--bg-hover);
   color: #FF7A1A;
 }
 
