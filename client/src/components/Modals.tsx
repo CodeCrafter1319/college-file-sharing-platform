@@ -67,7 +67,7 @@ export function CreateGroupModal({
         <div className="create-group-modal-header">
           <div className="create-group-modal-header-left">
             <div className="create-group-modal-icon-box" aria-hidden="true">
-              <Plus size={30} strokeWidth={2.4} color="#FF8500" />
+              <Plus size={22} strokeWidth={2.4} color="#FF8500" />
             </div>
             <span className="create-group-modal-vsep" aria-hidden="true" />
             <h3 id="create-group-modal-title">Create New Group</h3>
