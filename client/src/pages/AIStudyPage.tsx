@@ -3,22 +3,25 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   ArrowLeft,
-  Sparkles,
+  Home,
+  Layers,
+  Bookmark,
   BookOpen,
   FileText,
-  Lightbulb,
-  Layers,
-  GraduationCap,
-  CheckCircle2,
+  Target,
   Zap,
+  Sparkles,
+  SlidersHorizontal,
+  HelpCircle,
+  CheckSquare,
   MessageSquarePlus,
   Send,
+  Paperclip,
   Trash2,
   Edit3,
   Check,
   X,
   RotateCcw,
-  ShieldCheck,
   AlertTriangle,
   ChevronDown,
   ChevronUp,
@@ -29,6 +32,7 @@ import {
   AIConversationItem,
   AIMessageItem,
 } from "../services/api";
+import { fileType } from "../utils/fileUtils";
 
 type AnalysisSectionId =
   | "overview"
@@ -40,22 +44,101 @@ type AnalysisSectionId =
   | "revision";
 
 const ANALYSIS_TABS: Array<{ id: AnalysisSectionId; label: string; icon: React.ReactNode }> = [
-  { id: "overview", label: "Overview", icon: <BookOpen size={14} /> },
-  { id: "detailed", label: "Detailed Explanation", icon: <FileText size={14} /> },
-  { id: "important", label: "Important Points", icon: <Lightbulb size={14} /> },
-  { id: "chapters", label: "Chapter-Wise", icon: <Layers size={14} /> },
-  { id: "exam", label: "Exam Questions", icon: <GraduationCap size={14} /> },
-  { id: "mcqs", label: "MCQs", icon: <CheckCircle2 size={14} /> },
-  { id: "revision", label: "Quick Revision", icon: <Zap size={14} /> },
+  { id: "overview", label: "Overview", icon: <Home size={16} /> },
+  { id: "detailed", label: "Detailed Explanation", icon: <Layers size={16} /> },
+  { id: "important", label: "Important Points", icon: <Bookmark size={16} /> },
+  { id: "chapters", label: "Chapter-Wise", icon: <BookOpen size={16} /> },
+  { id: "exam", label: "Exam Questions", icon: <FileText size={16} /> },
+  { id: "mcqs", label: "MCQs", icon: <Target size={16} /> },
+  { id: "revision", label: "Quick Revision", icon: <Zap size={16} /> },
 ];
 
-const SUGGESTED_PROMPTS = [
-  "Summarize the entire document clearly",
-  "Explain the most difficult concept in simple terms",
-  "Give me 5 important 5-mark exam questions with answers",
-  "Generate 10 practice MCQs from this document",
-  "List all key definitions and formulas",
+const SUGGESTED_PROMPTS: Array<{
+  id: string;
+  title: string;
+  prompt: string;
+  icon: React.ReactNode;
+}> = [
+  {
+    id: "summarize",
+    title: "Summarize",
+    prompt: "Summarize the entire document clearly",
+    icon: <BookOpen size={15} />,
+  },
+  {
+    id: "explain",
+    title: "Explain Concept",
+    prompt: "Explain the most difficult concept in simple terms",
+    icon: <SlidersHorizontal size={15} />,
+  },
+  {
+    id: "exam",
+    title: "Exam Questions",
+    prompt: "Give me 5 important 5-mark exam questions with answers",
+    icon: <HelpCircle size={15} />,
+  },
+  {
+    id: "mcqs",
+    title: "Generate MCQs",
+    prompt: "Generate 10 practice MCQs from this document",
+    icon: <CheckSquare size={15} />,
+  },
 ];
+
+function formatFileSize(bytes?: number): string {
+  if (!bytes || bytes <= 0) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function DocumentTypeBadgeIcon({ label }: { label: string }) {
+  const shortLabel = (label || "FILE").slice(0, 4).toUpperCase();
+  return (
+    <svg
+      className="ai-filetype-svg"
+      width="44"
+      height="52"
+      viewBox="0 0 44 52"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M8 2H29L42 15V46C42 48.2091 40.2091 50 38 50H8C5.79086 50 4 48.2091 4 46V6C4 3.79086 5.79086 2 8 2Z"
+        stroke="#F1F1F1"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M29 2V15H42"
+        stroke="#F1F1F1"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <rect
+        x="10"
+        y="27"
+        width="26"
+        height="13"
+        rx="2.5"
+        stroke="#F1F1F1"
+        strokeWidth="1.5"
+      />
+      <text
+        x="23"
+        y="36.5"
+        textAnchor="middle"
+        fill="#F1F1F1"
+        fontSize="8.5"
+        fontWeight="700"
+        fontFamily="Inter, sans-serif"
+        letterSpacing="0.04em"
+      >
+        {shortLabel}
+      </text>
+    </svg>
+  );
+}
 
 interface AIStudyPageProps {
   fileId: string;
@@ -71,7 +154,7 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
   const [selectedChapterIdx, setSelectedChapterIdx] = useState(0);
   const [mcqSelections, setMcqSelections] = useState<Record<number, string>>({});
   const [expandedAnswers, setExpandedAnswers] = useState<Record<string, boolean>>({});
-  const [mobileTab, setMobileTab] = useState<"analysis" | "chat">("analysis");
+  const [mobileTab, setMobileTab] = useState<"sidebar" | "analysis" | "chat">("analysis");
 
   // Private Chat State
   const [conversations, setConversations] = useState<AIConversationItem[]>([]);
@@ -88,7 +171,32 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
   const [editingTitle, setEditingTitle] = useState("");
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const readerScrollRef = useRef<HTMLDivElement | null>(null);
   const pollTimerRef = useRef<number | null>(null);
+  const activeConvIdRef = useRef<string | null>(null);
+  const streamAbortRef = useRef<AbortController | null>(null);
+  const streamSeqRef = useRef(0);
+  const skipNextFetchConvIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    activeConvIdRef.current = activeConvId;
+  }, [activeConvId]);
+
+  const abortActiveStream = useCallback(() => {
+    streamSeqRef.current += 1;
+    if (streamAbortRef.current) {
+      streamAbortRef.current.abort();
+      streamAbortRef.current = null;
+    }
+    setIsStreaming(false);
+    setStreamingText("");
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      abortActiveStream();
+    };
+  }, [abortActiveStream]);
 
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -151,14 +259,14 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
     try {
       const { conversations: list } = await api.listAIConversations(fileId);
       setConversations(list);
-      if (list.length > 0 && !activeConvId) {
+      if (list.length > 0 && !activeConvIdRef.current) {
         setActiveConvId(list[0]._id);
         setAnswerMode(list[0].answerMode || "document_only");
       }
     } catch {
       // Handled when user opens chat
     }
-  }, [fileId, activeConvId]);
+  }, [fileId]);
 
   useEffect(() => {
     loadConversations();
@@ -168,6 +276,10 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
   useEffect(() => {
     if (!activeConvId) {
       setMessages([]);
+      return;
+    }
+    if (skipNextFetchConvIdRef.current === activeConvId) {
+      skipNextFetchConvIdRef.current = null;
       return;
     }
     let cancelled = false;
@@ -190,13 +302,34 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
     };
   }, [activeConvId]);
 
+  const handleSelectSection = (sectionId: AnalysisSectionId) => {
+    setActiveSection(sectionId);
+    if (mobileTab === "sidebar") {
+      setMobileTab("analysis");
+    }
+    if (readerScrollRef.current) {
+      readerScrollRef.current.scrollTop = 0;
+    }
+  };
+
+  const handleSelectConversation = (convId: string) => {
+    if (convId === activeConvId) return;
+    abortActiveStream();
+    setChatError(null);
+    setLastFailedPrompt(null);
+    setActiveConvId(convId);
+  };
+
   const handleNewChat = async () => {
+    abortActiveStream();
     try {
       const { conversation } = await api.createAIConversation(fileId, "New Study Chat", answerMode);
+      skipNextFetchConvIdRef.current = conversation._id;
       setConversations((prev) => [conversation, ...prev]);
       setActiveConvId(conversation._id);
       setMessages([]);
       setChatError(null);
+      setLastFailedPrompt(null);
       setMobileTab("chat");
     } catch (err) {
       setChatError((err as Error).message || "Could not create a new chat");
@@ -204,6 +337,9 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
   };
 
   const handleDeleteConversation = async (convId: string) => {
+    if (activeConvId === convId) {
+      abortActiveStream();
+    }
     try {
       await api.deleteAIConversation(convId);
       setConversations((prev) => {
@@ -259,6 +395,7 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
     if (!targetConvId) {
       try {
         const { conversation } = await api.createAIConversation(fileId, "New Study Chat", answerMode);
+        skipNextFetchConvIdRef.current = conversation._id;
         setConversations((prev) => [conversation, ...prev]);
         targetConvId = conversation._id;
         setActiveConvId(conversation._id);
@@ -277,6 +414,10 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
       createdAt: new Date().toISOString(),
     };
 
+    const controller = new AbortController();
+    streamAbortRef.current = controller;
+    const requestSeq = ++streamSeqRef.current;
+
     setMessages((prev) => [...prev, optimisticUserMsg]);
     setChatInput("");
     setIsStreaming(true);
@@ -284,33 +425,48 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
 
     try {
       let accumulated = "";
-      await api.streamAIChatMessage(targetConvId, text, answerMode, {
-        onChunk: (chunk) => {
-          accumulated += chunk;
-          setStreamingText(accumulated);
+      await api.streamAIChatMessage(
+        targetConvId,
+        text,
+        answerMode,
+        {
+          onChunk: (chunk) => {
+            if (requestSeq !== streamSeqRef.current || controller.signal.aborted) return;
+            accumulated += chunk;
+            setStreamingText(accumulated);
+          },
+          onDone: (payload) => {
+            if (requestSeq !== streamSeqRef.current || controller.signal.aborted) return;
+            setMessages((prev) => [
+              ...prev.filter((m) => m._id !== optimisticUserMsg._id),
+              payload.userMessage,
+              payload.assistantMessage,
+            ]);
+            setConversations((prev) =>
+              prev.map((c) => (c._id === payload.conversation._id ? { ...c, ...payload.conversation } : c))
+            );
+            setStreamingText("");
+          },
+          onError: (msg) => {
+            if (requestSeq !== streamSeqRef.current || controller.signal.aborted) return;
+            setChatError(msg);
+            setLastFailedPrompt(text);
+          },
         },
-        onDone: (payload) => {
-          setMessages((prev) => [
-            ...prev.filter((m) => m._id !== optimisticUserMsg._id),
-            payload.userMessage,
-            payload.assistantMessage,
-          ]);
-          setConversations((prev) =>
-            prev.map((c) => (c._id === payload.conversation._id ? { ...c, ...payload.conversation } : c))
-          );
-          setStreamingText("");
-        },
-        onError: (msg) => {
-          setChatError(msg);
-          setLastFailedPrompt(text);
-        },
-      });
+        controller.signal
+      );
     } catch (err) {
+      if ((err as Error)?.name === "AbortError" || requestSeq !== streamSeqRef.current) {
+        return;
+      }
       setChatError((err as Error).message || "Failed to get AI response");
       setLastFailedPrompt(text);
     } finally {
-      setIsStreaming(false);
-      setStreamingText("");
+      if (requestSeq === streamSeqRef.current) {
+        streamAbortRef.current = null;
+        setIsStreaming(false);
+        setStreamingText("");
+      }
     }
   };
 
@@ -320,6 +476,13 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
 
   const analysis = analysisState?.analysis;
   const isReady = analysisState?.status === "completed" && Boolean(analysis);
+  const fileMeta = analysisState?.file;
+  const [fileTypeLabel] = fileType(fileMeta?.mimeType || "", fileMeta?.originalName || "");
+  const formattedSize = formatFileSize(fileMeta?.fileSize);
+  const totalPages = analysisState?.totalPages || 0;
+  const metaParts: string[] = [];
+  if (formattedSize) metaParts.push(formattedSize);
+  if (totalPages > 0) metaParts.push(`${totalPages} ${totalPages === 1 ? "page" : "pages"}`);
 
   return (
     <div className="ai-study-root">
@@ -328,36 +491,25 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
         <div className="ai-topbar-left">
           <button
             className="ai-back-btn"
-            onClick={() => onBack(analysisState?.file?.groupId)}
+            onClick={() => onBack(fileMeta?.groupId)}
             title="Return to FileShare"
           >
-            <ArrowLeft size={16} />
+            <ArrowLeft size={15} />
             <span>Back to FileShare</span>
           </button>
 
           <div className="ai-brand-divider" />
 
-          <div className="ai-doc-meta">
-            <div className="ai-doc-title-row">
-              <span className="ai-badge-pill">
-                <Sparkles size={12} />
-                FileShare AI
-              </span>
-              <h1 className="ai-doc-filename" title={analysisState?.file?.originalName}>
-                {analysisState?.file?.originalName || "Loading document..."}
-              </h1>
-            </div>
-            {analysisState?.file?.groupName && (
-              <span className="ai-doc-group-name">Group: {analysisState.file.groupName}</span>
-            )}
+          <div className="ai-topbar-brand">
+            <BookOpen size={18} className="ai-topbar-brand-icon" />
+            <span className="ai-topbar-brand-title">AI Study Assistant</span>
           </div>
         </div>
 
         <div className="ai-topbar-right">
-          {analysisState?.provider && (
-            <span className="ai-model-pill" title="Powered by external AI API">
-              <ShieldCheck size={13} />
-              {analysisState.provider.toUpperCase()} · {analysisState.model}
+          {fileMeta?.groupName && (
+            <span className="ai-group-badge" title={`Group: ${fileMeta.groupName}`}>
+              Group: {fileMeta.groupName}
             </span>
           )}
 
@@ -368,103 +520,188 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
         </div>
       </header>
 
-      {/* Mobile Tab Switcher */}
-      <div className="ai-mobile-tabs">
+      {/* Tablet & Mobile Panel Switcher */}
+      <div className="ai-mobile-tabs" role="tablist" aria-label="Study workspace views">
         <button
-          className={`ai-mobile-tab-btn ${mobileTab === "analysis" ? "active" : ""}`}
-          onClick={() => setMobileTab("analysis")}
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === "sidebar"}
+          className={`ai-mobile-tab-btn ai-mobile-only-tab ${mobileTab === "sidebar" ? "active" : ""}`}
+          onClick={() => setMobileTab("sidebar")}
         >
-          <BookOpen size={15} />
-          <span>Document Analysis</span>
+          <Layers size={14} />
+          <span>Sections</span>
         </button>
         <button
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === "analysis"}
+          className={`ai-mobile-tab-btn ${
+            mobileTab === "analysis" ? "active" : mobileTab === "sidebar" ? "tablet-active" : ""
+          }`}
+          onClick={() => setMobileTab("analysis")}
+        >
+          <BookOpen size={14} />
+          <span>Document</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === "chat"}
           className={`ai-mobile-tab-btn ${mobileTab === "chat" ? "active" : ""}`}
           onClick={() => setMobileTab("chat")}
         >
-          <Sparkles size={15} />
-          <span>AI Study Chat</span>
+          <Sparkles size={14} />
+          <span>AI Chat</span>
         </button>
       </div>
 
-      {/* Main Split Workspace */}
+      {/* Main Three-Panel Workspace */}
       <div className="ai-study-workspace">
-        {/* LEFT PANEL: Document Analysis */}
-        <section className={`ai-analysis-panel ${mobileTab === "analysis" ? "mobile-visible" : "mobile-hidden"}`}>
-          {initialError ? (
-            <div className="ai-state-card error">
-              <AlertTriangle size={28} />
-              <h2>Unable to Open Study Assistant</h2>
-              <p>{initialError}</p>
-              <button className="ai-primary-btn" onClick={() => initAnalysis(false)}>
-                <RotateCcw size={14} />
-                <span>Try Again</span>
-              </button>
+        {/* LEFT PANEL: Document Sidebar */}
+        <aside
+          className={`ai-sidebar-panel ${
+            mobileTab === "sidebar"
+              ? "mobile-visible tablet-visible"
+              : mobileTab === "analysis"
+                ? "mobile-hidden tablet-visible"
+                : "mobile-hidden tablet-hidden"
+          }`}
+        >
+          <div className="ai-doc-identity">
+            <div className="ai-filetype-wrap">
+              <DocumentTypeBadgeIcon label={fileTypeLabel} />
             </div>
-          ) : isTriggering || !analysisState || analysisState.status === "queued" || analysisState.status === "extracting" || analysisState.status === "analyzing" ? (
-            <div className="ai-state-card loading">
-              <div className="ai-spinner-ring" />
-              <h2>Preparing Document Study Guide</h2>
-              <p className="ai-stage-text">
-                {analysisState?.progressStage || "Checking cached analysis..."}
-              </p>
-              <div className="ai-progress-steps">
-                <span className={analysisState?.status === "queued" ? "active" : "done"}>1. Queued</span>
-                <span className={analysisState?.status === "extracting" ? "active" : analysisState?.status === "analyzing" ? "done" : ""}>
-                  2. Extracting Text
-                </span>
-                <span className={analysisState?.status === "analyzing" ? "active" : ""}>
-                  3. Generating AI Notes
-                </span>
+            <h1 className="ai-doc-filename" title={fileMeta?.originalName || "Loading document..."}>
+              {fileMeta?.originalName || "Loading document..."}
+            </h1>
+            {metaParts.length > 0 && (
+              <p className="ai-doc-stats">{metaParts.join(" · ")}</p>
+            )}
+          </div>
+
+          <div className="ai-sidebar-divider" />
+
+          <nav className="ai-sidebar-nav" aria-label="Study guide sections">
+            {ANALYSIS_TABS.map((tab) => {
+              const isActive = activeSection === tab.id;
+              const isOverviewActive = tab.id === "overview" && isActive;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  disabled={!isReady}
+                  className={`ai-nav-item ${isActive ? "active" : ""} ${
+                    isOverviewActive ? "overview-active" : ""
+                  }`}
+                  onClick={() => handleSelectSection(tab.id)}
+                >
+                  <span className="ai-nav-icon">{tab.icon}</span>
+                  <span className="ai-nav-label">{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
+
+        {/* CENTRE PANEL: Document Content */}
+        <section
+          className={`ai-content-panel ${
+            mobileTab === "analysis"
+              ? "mobile-visible tablet-visible"
+              : mobileTab === "sidebar"
+                ? "mobile-hidden tablet-visible"
+                : "mobile-hidden tablet-hidden"
+          }`}
+        >
+          {initialError ? (
+            <div className="ai-state-wrapper">
+              <div className="ai-state-card error">
+                <AlertTriangle size={28} />
+                <h2>Unable to Open Study Assistant</h2>
+                <p>{initialError}</p>
+                <button className="ai-primary-btn" onClick={() => initAnalysis(false)}>
+                  <RotateCcw size={14} />
+                  <span>Try Again</span>
+                </button>
               </div>
-              <p className="ai-sub-note">
-                This analysis is generated once per file version and shared with your group.
-              </p>
+            </div>
+          ) : isTriggering ||
+            !analysisState ||
+            analysisState.status === "queued" ||
+            analysisState.status === "extracting" ||
+            analysisState.status === "analyzing" ? (
+            <div className="ai-state-wrapper">
+              <div className="ai-state-card loading">
+                <div className="ai-spinner-ring" />
+                <h2>Preparing Document Study Guide</h2>
+                <p className="ai-stage-text">
+                  {analysisState?.progressStage || "Checking cached analysis..."}
+                </p>
+                <div className="ai-progress-steps">
+                  <span className={analysisState?.status === "queued" ? "active" : "done"}>1. Queued</span>
+                  <span
+                    className={
+                      analysisState?.status === "extracting"
+                        ? "active"
+                        : analysisState?.status === "analyzing"
+                          ? "done"
+                          : ""
+                    }
+                  >
+                    2. Extracting Text
+                  </span>
+                  <span className={analysisState?.status === "analyzing" ? "active" : ""}>
+                    3. Generating AI Notes
+                  </span>
+                </div>
+                <p className="ai-sub-note">
+                  This analysis is generated once per file version and shared with your group.
+                </p>
+              </div>
             </div>
           ) : analysisState.status === "failed" ? (
-            <div className="ai-state-card error">
-              <AlertTriangle size={28} />
-              <h2>Document Analysis Failed</h2>
-              <p>{analysisState.errorMessage || "An unexpected error occurred while analyzing this file."}</p>
-              <button className="ai-primary-btn" onClick={() => initAnalysis(true)}>
-                <RotateCcw size={14} />
-                <span>Retry Analysis</span>
-              </button>
+            <div className="ai-state-wrapper">
+              <div className="ai-state-card error">
+                <AlertTriangle size={28} />
+                <h2>Document Analysis Failed</h2>
+                <p>{analysisState.errorMessage || "An unexpected error occurred while analyzing this file."}</p>
+                <button className="ai-primary-btn" onClick={() => initAnalysis(true)}>
+                  <RotateCcw size={14} />
+                  <span>Retry Analysis</span>
+                </button>
+              </div>
             </div>
           ) : analysis ? (
-            <>
-              {/* Section Navigation Tabs */}
-              <nav className="ai-section-tabs" aria-label="Analysis sections">
-                {ANALYSIS_TABS.map((tab) => (
-                  <button
-                    key={tab.id}
-                    className={`ai-section-tab ${activeSection === tab.id ? "active" : ""}`}
-                    onClick={() => setActiveSection(tab.id)}
-                  >
-                    {tab.icon}
-                    <span>{tab.label}</span>
-                  </button>
-                ))}
-              </nav>
-
-              {/* Section Body */}
-              <div className="ai-section-content">
+            <div className="ai-reader-scroll" ref={readerScrollRef}>
+              <div className="ai-reader-container">
                 {activeSection === "overview" && (
                   <div className="ai-doc-section">
-                    <div className="ai-card">
-                      <span className="ai-eyebrow">{analysis.overview.subject || "Document Overview"}</span>
-                      <h2 className="ai-section-heading">{analysis.overview.title || analysisState.file.originalName}</h2>
-                      <p className="ai-prose">{analysis.overview.introduction}</p>
+                    <div className="ai-overview-hero">
+                      <span className="ai-eyebrow">
+                        {analysis.overview.subject || "Document Overview"}
+                      </span>
+                      <h2 className="ai-hero-title">
+                        {analysis.overview.title || fileMeta?.originalName}
+                      </h2>
+                      <p className="ai-prose ai-hero-intro">{analysis.overview.introduction}</p>
                     </div>
 
-                    <div className="ai-card">
-                      <h3 className="ai-card-title">Complete Summary</h3>
+                    <div className="ai-surface-block">
+                      <div className="ai-block-heading">
+                        <FileText size={17} className="ai-block-icon accent" />
+                        <h3>Complete Summary</h3>
+                      </div>
                       <p className="ai-prose">{analysis.overview.summary}</p>
                     </div>
 
                     {analysis.overview.topicsCovered?.length > 0 && (
-                      <div className="ai-card">
-                        <h3 className="ai-card-title">Topics Covered</h3>
-                        <ul className="ai-bullet-list">
+                      <div className="ai-surface-block">
+                        <div className="ai-block-heading">
+                          <Layers size={17} className="ai-block-icon accent" />
+                          <h3>Topics Covered</h3>
+                        </div>
+                        <ul className="ai-topics-grid">
                           {analysis.overview.topicsCovered.map((topic, idx) => (
                             <li key={idx}>{topic}</li>
                           ))}
@@ -473,8 +710,11 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
                     )}
 
                     {analysis.overview.structure?.length > 0 && (
-                      <div className="ai-card">
-                        <h3 className="ai-card-title">Document Structure</h3>
+                      <div className="ai-surface-block">
+                        <div className="ai-block-heading">
+                          <BookOpen size={17} className="ai-block-icon" />
+                          <h3>Document Structure</h3>
+                        </div>
                         <ol className="ai-numbered-list">
                           {analysis.overview.structure.map((item, idx) => (
                             <li key={idx}>{item}</li>
@@ -487,46 +727,63 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
 
                 {activeSection === "detailed" && (
                   <div className="ai-doc-section">
-                    {(analysis.detailedExplanation || []).map((item, idx) => (
-                      <div key={idx} className="ai-card">
-                        <div className="ai-card-header-row">
-                          <h3 className="ai-card-title">{item.topic}</h3>
-                          {item.pageReference && (
-                            <span className="ai-ref-badge">{item.pageReference}</span>
+                    <div className="ai-section-header">
+                      <h2 className="ai-section-title">Detailed Explanation</h2>
+                      <p className="ai-section-subtitle">
+                        In-depth breakdown of core topics, examples, and key terminology from this document.
+                      </p>
+                    </div>
+                    <div className="ai-editorial-list">
+                      {(analysis.detailedExplanation || []).map((item, idx) => (
+                        <article key={idx} className="ai-editorial-item">
+                          <div className="ai-card-header-row">
+                            <h3 className="ai-item-title">{item.topic}</h3>
+                            {item.pageReference && (
+                              <span className="ai-ref-badge">{item.pageReference}</span>
+                            )}
+                          </div>
+                          <p className="ai-prose">{item.explanation}</p>
+                          {item.example && (
+                            <div className="ai-callout">
+                              <strong>Example:</strong> {item.example}
+                            </div>
                           )}
-                        </div>
-                        <p className="ai-prose">{item.explanation}</p>
-                        {item.example && (
-                          <div className="ai-callout">
-                            <strong>Example:</strong> {item.example}
-                          </div>
-                        )}
-                        {item.terminology && item.terminology.length > 0 && (
-                          <div className="ai-pill-row">
-                            {item.terminology.map((t, tIdx) => (
-                              <span key={tIdx} className="ai-term-pill">{t}</span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                          {item.terminology && item.terminology.length > 0 && (
+                            <div className="ai-pill-row">
+                              {item.terminology.map((t, tIdx) => (
+                                <span key={tIdx} className="ai-term-pill">{t}</span>
+                              ))}
+                            </div>
+                          )}
+                        </article>
+                      ))}
+                    </div>
                   </div>
                 )}
 
                 {activeSection === "important" && (
                   <div className="ai-doc-section">
+                    <div className="ai-section-header">
+                      <h2 className="ai-section-title">Important Points</h2>
+                      <p className="ai-section-subtitle">
+                        Essential facts, definitions, formulas, and comparative takeaways.
+                      </p>
+                    </div>
+
                     {analysis.importantPoints?.facts?.length > 0 && (
-                      <div className="ai-card">
-                        <h3 className="ai-card-title">Key Facts & Concepts</h3>
+                      <div className="ai-surface-block">
+                        <h3 className="ai-block-title">Key Facts &amp; Concepts</h3>
                         <ul className="ai-bullet-list">
-                          {analysis.importantPoints.facts.map((f, i) => <li key={i}>{f}</li>)}
+                          {analysis.importantPoints.facts.map((f, i) => (
+                            <li key={i}>{f}</li>
+                          ))}
                         </ul>
                       </div>
                     )}
 
                     {analysis.importantPoints?.definitions?.length > 0 && (
-                      <div className="ai-card">
-                        <h3 className="ai-card-title">Important Definitions</h3>
+                      <div className="ai-surface-block">
+                        <h3 className="ai-block-title">Important Definitions</h3>
                         <div className="ai-def-list">
                           {analysis.importantPoints.definitions.map((d, i) => (
                             <div key={i} className="ai-def-item">
@@ -539,35 +796,43 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
                     )}
 
                     {analysis.importantPoints?.formulas?.length > 0 && (
-                      <div className="ai-card">
-                        <h3 className="ai-card-title">Formulas & Rules</h3>
+                      <div className="ai-surface-block">
+                        <h3 className="ai-block-title">Formulas &amp; Rules</h3>
                         <ul className="ai-bullet-list">
                           {analysis.importantPoints.formulas.map((f, i) => (
-                            <li key={i}><code>{f}</code></li>
+                            <li key={i}>
+                              <code className="ai-inline-code">{f}</code>
+                            </li>
                           ))}
                         </ul>
                       </div>
                     )}
 
                     {analysis.importantPoints?.comparisons?.length > 0 && (
-                      <div className="ai-card">
-                        <h3 className="ai-card-title">Comparisons & Differences</h3>
-                        {analysis.importantPoints.comparisons.map((comp, i) => (
-                          <div key={i} className="ai-sub-block">
-                            <h4>{comp.title}</h4>
-                            <ul className="ai-bullet-list">
-                              {(comp.points || []).map((p, pi) => <li key={pi}>{p}</li>)}
-                            </ul>
-                          </div>
-                        ))}
+                      <div className="ai-surface-block">
+                        <h3 className="ai-block-title">Comparisons &amp; Differences</h3>
+                        <div className="ai-sub-list">
+                          {analysis.importantPoints.comparisons.map((comp, i) => (
+                            <div key={i} className="ai-sub-block">
+                              <h4>{comp.title}</h4>
+                              <ul className="ai-bullet-list">
+                                {(comp.points || []).map((p, pi) => (
+                                  <li key={pi}>{p}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     )}
 
                     {analysis.importantPoints?.keyObservations?.length > 0 && (
-                      <div className="ai-card">
-                        <h3 className="ai-card-title">Important Observations</h3>
+                      <div className="ai-surface-block">
+                        <h3 className="ai-block-title">Important Observations</h3>
                         <ul className="ai-bullet-list">
-                          {analysis.importantPoints.keyObservations.map((o, i) => <li key={i}>{o}</li>)}
+                          {analysis.importantPoints.keyObservations.map((o, i) => (
+                            <li key={i}>{o}</li>
+                          ))}
                         </ul>
                       </div>
                     )}
@@ -576,17 +841,29 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
 
                 {activeSection === "chapters" && (
                   <div className="ai-doc-section">
+                    <div className="ai-section-header">
+                      <h2 className="ai-section-title">Chapter-Wise Breakdown</h2>
+                      <p className="ai-section-subtitle">
+                        Structured unit-by-unit study notes extracted from the document.
+                      </p>
+                    </div>
+
                     {(analysis.chapterWise || []).length === 0 ? (
-                      <div className="ai-card">
-                        <p className="ai-prose">No distinct chapter breakdown was identified in this document.</p>
+                      <div className="ai-surface-block">
+                        <p className="ai-prose">
+                          No distinct chapter breakdown was identified in this document.
+                        </p>
                       </div>
                     ) : (
                       <>
-                        <div className="ai-chapter-nav">
+                        <div className="ai-chapter-nav" role="tablist" aria-label="Document chapters">
                           {analysis.chapterWise.map((ch, idx) => (
                             <button
                               key={idx}
-                              className={`ai-chapter-pill ${selectedChapterIdx === idx ? "active" : ""}`}
+                              type="button"
+                              role="tab"
+                              aria-selected={selectedChapterIdx === idx}
+                              className={`ai-chapter-btn ${selectedChapterIdx === idx ? "active" : ""}`}
                               onClick={() => setSelectedChapterIdx(idx)}
                             >
                               {ch.chapterTitle || `Unit ${idx + 1}`}
@@ -597,10 +874,12 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
                         {analysis.chapterWise[selectedChapterIdx] && (() => {
                           const ch = analysis.chapterWise[selectedChapterIdx];
                           return (
-                            <div className="ai-card">
+                            <div className="ai-surface-block">
                               <div className="ai-card-header-row">
-                                <h3 className="ai-section-heading">{ch.chapterTitle}</h3>
-                                {ch.pageReferences && <span className="ai-ref-badge">{ch.pageReferences}</span>}
+                                <h3 className="ai-item-title">{ch.chapterTitle}</h3>
+                                {ch.pageReferences && (
+                                  <span className="ai-ref-badge">{ch.pageReferences}</span>
+                                )}
                               </div>
                               <p className="ai-prose">{ch.summary}</p>
 
@@ -608,7 +887,9 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
                                 <div className="ai-sub-block">
                                   <h4>Detailed Topics</h4>
                                   <ul className="ai-bullet-list">
-                                    {ch.detailedTopics.map((t, i) => <li key={i}>{t}</li>)}
+                                    {ch.detailedTopics.map((t, i) => (
+                                      <li key={i}>{t}</li>
+                                    ))}
                                   </ul>
                                 </div>
                               )}
@@ -631,7 +912,9 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
                                 <div className="ai-sub-block">
                                   <h4>Key Points</h4>
                                   <ul className="ai-bullet-list">
-                                    {ch.keyPoints.map((k, i) => <li key={i}>{k}</li>)}
+                                    {ch.keyPoints.map((k, i) => (
+                                      <li key={i}>{k}</li>
+                                    ))}
                                   </ul>
                                 </div>
                               )}
@@ -640,7 +923,9 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
                                 <div className="ai-sub-block">
                                   <h4>Examples</h4>
                                   <ul className="ai-bullet-list">
-                                    {ch.examples.map((ex, i) => <li key={i}>{ex}</li>)}
+                                    {ch.examples.map((ex, i) => (
+                                      <li key={i}>{ex}</li>
+                                    ))}
                                   </ul>
                                 </div>
                               )}
@@ -649,7 +934,9 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
                                 <div className="ai-sub-block">
                                   <h4>Potential Exam Questions</h4>
                                   <ul className="ai-bullet-list">
-                                    {ch.potentialExamQuestions.map((q, i) => <li key={i}>{q}</li>)}
+                                    {ch.potentialExamQuestions.map((q, i) => (
+                                      <li key={i}>{q}</li>
+                                    ))}
                                   </ul>
                                 </div>
                               )}
@@ -663,6 +950,13 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
 
                 {activeSection === "exam" && (
                   <div className="ai-doc-section">
+                    <div className="ai-section-header">
+                      <h2 className="ai-section-title">Exam Questions</h2>
+                      <p className="ai-section-subtitle">
+                        Practice short, medium, long-form, and comparison questions with model answers.
+                      </p>
+                    </div>
+
                     <div className="ai-disclaimer-banner">
                       <AlertTriangle size={15} />
                       <span>
@@ -672,22 +966,43 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
                     </div>
 
                     {[
-                      { title: "2-Mark Short Questions", list: analysis.examPreparation?.twoMarkQuestions || [], prefix: "2m" },
-                      { title: "5-Mark Medium Questions", list: analysis.examPreparation?.fiveMarkQuestions || [], prefix: "5m" },
-                      { title: "8 / 10-Mark Long Questions", list: analysis.examPreparation?.eightTenMarkQuestions || [], prefix: "10m" },
-                      { title: "Comparison Questions", list: analysis.examPreparation?.comparisonQuestions || [], prefix: "cmp" },
+                      {
+                        title: "2-Mark Short Questions",
+                        list: analysis.examPreparation?.twoMarkQuestions || [],
+                        prefix: "2m",
+                      },
+                      {
+                        title: "5-Mark Medium Questions",
+                        list: analysis.examPreparation?.fiveMarkQuestions || [],
+                        prefix: "5m",
+                      },
+                      {
+                        title: "8 / 10-Mark Long Questions",
+                        list: analysis.examPreparation?.eightTenMarkQuestions || [],
+                        prefix: "10m",
+                      },
+                      {
+                        title: "Comparison Questions",
+                        list: analysis.examPreparation?.comparisonQuestions || [],
+                        prefix: "cmp",
+                      },
                     ].map(
                       (group) =>
                         group.list.length > 0 && (
-                          <div key={group.prefix} className="ai-card">
-                            <h3 className="ai-card-title">{group.title}</h3>
+                          <div key={group.prefix} className="ai-surface-block">
+                            <h3 className="ai-block-title">{group.title}</h3>
                             <div className="ai-qa-list">
                               {group.list.map((qa, idx) => {
                                 const key = `${group.prefix}-${idx}`;
                                 const isOpen = Boolean(expandedAnswers[key]);
                                 return (
                                   <div key={key} className="ai-qa-item">
-                                    <button className="ai-qa-question" onClick={() => toggleAnswer(key)}>
+                                    <button
+                                      type="button"
+                                      className="ai-qa-question"
+                                      onClick={() => toggleAnswer(key)}
+                                      aria-expanded={isOpen}
+                                    >
                                       <span>
                                         Q{idx + 1}. {qa.question}
                                       </span>
@@ -706,6 +1021,13 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
 
                 {activeSection === "mcqs" && (
                   <div className="ai-doc-section">
+                    <div className="ai-section-header">
+                      <h2 className="ai-section-title">Practice MCQs</h2>
+                      <p className="ai-section-subtitle">
+                        Test your understanding with instant answer verification and explanations.
+                      </p>
+                    </div>
+
                     <div className="ai-disclaimer-banner">
                       <AlertTriangle size={15} />
                       <span>
@@ -714,97 +1036,121 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
                       </span>
                     </div>
 
-                    {(analysis.examPreparation?.mcqs || []).map((mcq, idx) => {
-                      const selected = mcqSelections[idx];
-                      return (
-                        <div key={idx} className="ai-card">
-                          <h3 className="ai-mcq-q">
-                            {idx + 1}. {mcq.question}
-                          </h3>
-                          <div className="ai-mcq-options">
-                            {(mcq.options || []).map((opt, oIdx) => {
-                              const isSelected = selected === opt;
-                              const isCorrect = opt === mcq.correctAnswer;
-                              let stateClass = "";
-                              if (selected) {
-                                if (isCorrect) stateClass = "correct";
-                                else if (isSelected) stateClass = "wrong";
-                              }
-                              return (
-                                <button
-                                  key={oIdx}
-                                  className={`ai-mcq-opt ${stateClass} ${isSelected ? "selected" : ""}`}
-                                  onClick={() => setMcqSelections((prev) => ({ ...prev, [idx]: opt }))}
-                                >
-                                  {opt}
-                                </button>
-                              );
-                            })}
-                          </div>
-                          {selected && (
-                            <div className="ai-mcq-feedback">
-                              <strong>
-                                {selected === mcq.correctAnswer ? "Correct!" : `Answer: ${mcq.correctAnswer}`}
-                              </strong>
-                              <p>{mcq.explanation}</p>
+                    <div className="ai-editorial-list">
+                      {(analysis.examPreparation?.mcqs || []).map((mcq, idx) => {
+                        const selected = mcqSelections[idx];
+                        return (
+                          <div key={idx} className="ai-surface-block">
+                            <h3 className="ai-mcq-q">
+                              {idx + 1}. {mcq.question}
+                            </h3>
+                            <div className="ai-mcq-options">
+                              {(mcq.options || []).map((opt, oIdx) => {
+                                const isSelected = selected === opt;
+                                const isCorrect = opt === mcq.correctAnswer;
+                                let stateClass = "";
+                                if (selected) {
+                                  if (isCorrect) stateClass = "correct";
+                                  else if (isSelected) stateClass = "wrong";
+                                }
+                                return (
+                                  <button
+                                    key={oIdx}
+                                    type="button"
+                                    className={`ai-mcq-opt ${stateClass} ${isSelected ? "selected" : ""}`}
+                                    onClick={() =>
+                                      setMcqSelections((prev) => ({ ...prev, [idx]: opt }))
+                                    }
+                                  >
+                                    {opt}
+                                  </button>
+                                );
+                              })}
                             </div>
-                          )}
-                        </div>
-                      );
-                    })}
+                            {selected && (
+                              <div className="ai-mcq-feedback">
+                                <strong>
+                                  {selected === mcq.correctAnswer
+                                    ? "Correct!"
+                                    : `Answer: ${mcq.correctAnswer}`}
+                                </strong>
+                                <p>{mcq.explanation}</p>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
 
                 {activeSection === "revision" && (
                   <div className="ai-doc-section">
-                    <div className="ai-card">
-                      <h3 className="ai-card-title">Last-Minute Summary</h3>
+                    <div className="ai-section-header">
+                      <h2 className="ai-section-title">Quick Revision</h2>
+                      <p className="ai-section-subtitle">
+                        Condensed last-minute notes, formulas, and key contrasts.
+                      </p>
+                    </div>
+
+                    <div className="ai-surface-block">
+                      <h3 className="ai-block-title">Last-Minute Summary</h3>
                       <p className="ai-prose">{analysis.quickRevision?.lastMinuteSummary}</p>
                     </div>
 
                     {analysis.quickRevision?.shortNotes?.length > 0 && (
-                      <div className="ai-card">
-                        <h3 className="ai-card-title">Quick Revision Notes</h3>
+                      <div className="ai-surface-block">
+                        <h3 className="ai-block-title">Quick Revision Notes</h3>
                         <ul className="ai-bullet-list">
-                          {analysis.quickRevision.shortNotes.map((n, i) => <li key={i}>{n}</li>)}
+                          {analysis.quickRevision.shortNotes.map((n, i) => (
+                            <li key={i}>{n}</li>
+                          ))}
                         </ul>
                       </div>
                     )}
 
                     {analysis.quickRevision?.formulaSheet?.length > 0 && (
-                      <div className="ai-card">
-                        <h3 className="ai-card-title">Formula Sheet</h3>
+                      <div className="ai-surface-block">
+                        <h3 className="ai-block-title">Formula Sheet</h3>
                         <ul className="ai-bullet-list">
                           {analysis.quickRevision.formulaSheet.map((f, i) => (
-                            <li key={i}><code>{f}</code></li>
+                            <li key={i}>
+                              <code className="ai-inline-code">{f}</code>
+                            </li>
                           ))}
                         </ul>
                       </div>
                     )}
 
                     {analysis.quickRevision?.keyDifferences?.length > 0 && (
-                      <div className="ai-card">
-                        <h3 className="ai-card-title">Important Differences</h3>
+                      <div className="ai-surface-block">
+                        <h3 className="ai-block-title">Important Differences</h3>
                         <ul className="ai-bullet-list">
-                          {analysis.quickRevision.keyDifferences.map((d, i) => <li key={i}>{d}</li>)}
+                          {analysis.quickRevision.keyDifferences.map((d, i) => (
+                            <li key={i}>{d}</li>
+                          ))}
                         </ul>
                       </div>
                     )}
                   </div>
                 )}
               </div>
-            </>
+            </div>
           ) : null}
         </section>
 
         {/* RIGHT PANEL: Private AI Chat */}
-        <aside className={`ai-chat-panel ${mobileTab === "chat" ? "mobile-visible" : "mobile-hidden"}`}>
-          {/* Chat Header: Conversation Switcher + Mode Toggle */}
+        <aside
+          className={`ai-chat-panel ${
+            mobileTab === "chat" ? "mobile-visible tablet-visible" : "mobile-hidden tablet-hidden"
+          }`}
+        >
+          {/* Chat Header: Conversation Switcher + Answer Mode Toggle */}
           <div className="ai-chat-header">
             <div className="ai-chat-conv-bar">
               <div className="ai-conv-pills">
                 {conversations.length === 0 ? (
-                  <span className="ai-conv-empty">Your private study chats</span>
+                  <span className="ai-conv-empty">Private study chat</span>
                 ) : (
                   conversations.map((conv) => (
                     <div
@@ -822,23 +1168,25 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
                             }}
                             autoFocus
                           />
-                          <button onClick={() => handleSaveRename(conv._id)} title="Save">
+                          <button type="button" onClick={() => handleSaveRename(conv._id)} title="Save">
                             <Check size={12} />
                           </button>
-                          <button onClick={() => setEditingConvId(null)} title="Cancel">
+                          <button type="button" onClick={() => setEditingConvId(null)} title="Cancel">
                             <X size={12} />
                           </button>
                         </div>
                       ) : (
                         <>
                           <button
+                            type="button"
                             className="ai-conv-select"
-                            onClick={() => setActiveConvId(conv._id)}
+                            onClick={() => handleSelectConversation(conv._id)}
                             title={conv.title}
                           >
                             {conv.title}
                           </button>
                           <button
+                            type="button"
                             className="ai-conv-action"
                             onClick={() => {
                               setEditingConvId(conv._id);
@@ -849,6 +1197,7 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
                             <Edit3 size={11} />
                           </button>
                           <button
+                            type="button"
                             className="ai-conv-action danger"
                             onClick={() => handleDeleteConversation(conv._id)}
                             title="Delete chat"
@@ -864,9 +1213,10 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
             </div>
 
             <div className="ai-mode-toggle-row">
-              <span className="ai-mode-label">Answer Mode:</span>
+              <span className="ai-mode-label">Answer Mode</span>
               <div className="ai-mode-segmented">
                 <button
+                  type="button"
                   className={answerMode === "document_only" ? "active" : ""}
                   onClick={() => handleModeChange("document_only")}
                   title="Strict grounding in uploaded document only"
@@ -874,6 +1224,7 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
                   Document Only
                 </button>
                 <button
+                  type="button"
                   className={answerMode === "document_plus_general" ? "active" : ""}
                   onClick={() => handleModeChange("document_plus_general")}
                   title="Document context plus general academic explanation"
@@ -884,26 +1235,29 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
             </div>
           </div>
 
-          {/* Chat Messages */}
+          {/* Chat Messages / Empty State */}
           <div className="ai-chat-messages">
             {messages.length === 0 && !isStreaming ? (
               <div className="ai-chat-welcome">
                 <div className="ai-welcome-icon">
                   <Sparkles size={22} />
                 </div>
-                <h3>Ask anything about this document</h3>
+                <h3>Study with AI</h3>
                 <p>
-                  Your conversations are completely private to you. Try a quick study prompt below:
+                  Ask questions, get explanations, generate notes, MCQs and more from this document.
                 </p>
                 <div className="ai-suggested-prompts">
-                  {SUGGESTED_PROMPTS.map((p, idx) => (
+                  {SUGGESTED_PROMPTS.map((item) => (
                     <button
-                      key={idx}
-                      className="ai-prompt-chip"
+                      key={item.id}
+                      type="button"
+                      className="ai-prompt-card"
                       disabled={!isReady}
-                      onClick={() => sendMessage(p)}
+                      onClick={() => sendMessage(item.prompt)}
+                      title={item.prompt}
                     >
-                      {p}
+                      <span className="ai-prompt-card-icon">{item.icon}</span>
+                      <span className="ai-prompt-card-title">{item.title}</span>
                     </button>
                   ))}
                 </div>
@@ -921,16 +1275,18 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
                         <p>{msg.message}</p>
                       )}
 
-                      {msg.sender === "assistant" && msg.sourceReferences && msg.sourceReferences.length > 0 && (
-                        <div className="ai-msg-sources">
-                          {msg.sourceReferences.slice(0, 4).map((ref, idx) => (
-                            <span key={idx} className="ai-source-pill" title={ref.excerpt}>
-                              Page {ref.pageNumber}
-                              {ref.sectionTitle ? ` · ${ref.sectionTitle}` : ""}
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                      {msg.sender === "assistant" &&
+                        msg.sourceReferences &&
+                        msg.sourceReferences.length > 0 && (
+                          <div className="ai-msg-sources">
+                            {msg.sourceReferences.slice(0, 4).map((ref, idx) => (
+                              <span key={idx} className="ai-source-pill" title={ref.excerpt}>
+                                Page {ref.pageNumber}
+                                {ref.sectionTitle ? ` · ${ref.sectionTitle}` : ""}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                     </div>
                   </div>
                 ))}
@@ -962,7 +1318,7 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
             <div className="ai-chat-error">
               <span>{chatError}</span>
               {lastFailedPrompt && (
-                <button onClick={() => sendMessage(lastFailedPrompt)}>
+                <button type="button" onClick={() => sendMessage(lastFailedPrompt)}>
                   <RotateCcw size={12} />
                   Retry
                 </button>
@@ -970,7 +1326,7 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
             </div>
           )}
 
-          {/* Chat Input */}
+          {/* Fixed Chat Input Composer */}
           <form
             className="ai-chat-input-wrap"
             onSubmit={(e) => {
@@ -978,32 +1334,37 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
               sendMessage(chatInput);
             }}
           >
-            <textarea
-              className="ai-chat-textarea"
-              rows={2}
-              placeholder={
-                isReady
-                  ? "Ask a follow-up, request examples, 5-mark answers, or MCQs..."
-                  : "Waiting for document analysis to complete..."
-              }
-              value={chatInput}
-              disabled={!isReady || isStreaming}
-              onChange={(e) => setChatInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  sendMessage(chatInput);
+            <div className="ai-composer-box">
+              <span className="ai-composer-attach" title="Grounded in this document" aria-hidden="true">
+                <Paperclip size={16} />
+              </span>
+              <textarea
+                className="ai-chat-textarea"
+                rows={1}
+                placeholder={
+                  isReady
+                    ? "Ask a question about this document..."
+                    : "Waiting for document analysis to complete..."
                 }
-              }}
-            />
-            <button
-              type="submit"
-              className="ai-send-btn"
-              disabled={!isReady || isStreaming || !chatInput.trim()}
-              title="Send message"
-            >
-              <Send size={16} />
-            </button>
+                value={chatInput}
+                disabled={!isReady || isStreaming}
+                onChange={(e) => setChatInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage(chatInput);
+                  }
+                }}
+              />
+              <button
+                type="submit"
+                className="ai-send-btn"
+                disabled={!isReady || isStreaming || !chatInput.trim()}
+                title="Send message"
+              >
+                <Send size={16} />
+              </button>
+            </div>
           </form>
         </aside>
       </div>
