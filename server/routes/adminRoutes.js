@@ -47,16 +47,9 @@ function getFileCategory(originalName, mimeType) {
   return 'Other';
 }
 
-// Helper: Scope files strictly to existing groups and existing uploaders (excludes orphaned records)
+// Helper: Scope files to all File documents currently in the database
 async function getActiveFileScopeQuery() {
-  const [groupIds, userIds] = await Promise.all([
-    Group.distinct('_id'),
-    User.distinct('_id'),
-  ]);
-  return {
-    groupId: { $in: groupIds },
-    uploadedBy: { $in: userIds },
-  };
+  return {};
 }
 
 // ==============================================================
@@ -415,16 +408,8 @@ router.delete('/users/:id', async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    // 1. Collect all files uploaded by this user OR inside groups owned by this user
-    const ownedGroups = await Group.find({ createdBy: targetUserId }).lean();
-    const ownedGroupIds = ownedGroups.map((g) => g._id);
-
-    const filesToDelete = await File.find({
-      $or: [
-        { uploadedBy: targetUserId },
-        ...(ownedGroupIds.length > 0 ? [{ groupId: { $in: ownedGroupIds } }] : []),
-      ],
-    }).lean();
+    // 1. Delete ONLY files uploaded by this user (preserve other members' files in shared groups)
+    const filesToDelete = await File.find({ uploadedBy: targetUserId }).lean();
 
     for (const file of filesToDelete) {
       await deleteFileAssets(file);
@@ -442,14 +427,26 @@ router.delete('/users/:id', async (req, res) => {
       }
     }
 
-    // 3. Remove group memberships, owned groups, and activities
+    // 3. Remove user's group memberships; transfer ownership of shared groups instead of deleting them
     await GroupMember.deleteMany({ userId: targetUserId });
-    if (ownedGroupIds.length > 0) {
-      await Promise.all([
-        GroupMember.deleteMany({ groupId: { $in: ownedGroupIds } }),
-        Activity.deleteMany({ groupId: { $in: ownedGroupIds } }),
-        Group.deleteMany({ _id: { $in: ownedGroupIds } }),
-      ]);
+    const ownedGroups = await Group.find({ createdBy: targetUserId }).lean();
+    for (const grp of ownedGroups) {
+      const nextOwner = await GroupMember.findOne({ groupId: grp._id }).sort({ role: 1, joinedAt: 1 }).lean();
+      if (nextOwner) {
+        await Group.updateOne({ _id: grp._id }, { $set: { createdBy: nextOwner.userId } });
+        await GroupMember.updateOne({ _id: nextOwner._id }, { $set: { role: 'admin' } });
+      } else {
+        // Group has no remaining members -> delete any leftover files and the empty group
+        const leftoverFiles = await File.find({ groupId: grp._id }).lean();
+        for (const f of leftoverFiles) {
+          await deleteFileAssets(f);
+        }
+        await Promise.all([
+          File.deleteMany({ groupId: grp._id }),
+          Activity.deleteMany({ groupId: grp._id }),
+          Group.deleteOne({ _id: grp._id }),
+        ]);
+      }
     }
     await Activity.deleteMany({ userId: targetUserId });
 
