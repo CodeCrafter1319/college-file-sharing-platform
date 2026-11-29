@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const mongoose = require('mongoose');
+const fs = require('fs');
+const path = require('path');
 
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { deleteFromR2 } = require('../services/storageService');
@@ -10,6 +12,13 @@ const Group = require('../models/Group');
 const GroupMember = require('../models/GroupMember');
 const File = require('../models/File');
 const Activity = require('../models/Activity');
+const Otp = require('../models/Otp');
+const DocumentAnalysis = require('../models/DocumentAnalysis');
+const DocumentChunk = require('../models/DocumentChunk');
+const AnalysisJob = require('../models/AnalysisJob');
+const AIConversation = require('../models/AIConversation');
+const AIMessage = require('../models/AIMessage');
+const AIUsage = require('../models/AIUsage');
 
 // Protect all admin routes with authentication and website-admin check
 router.use(requireAuth, requireAdmin);
@@ -347,6 +356,36 @@ router.put('/users/:id/role', async (req, res) => {
   }
 });
 
+// Helper: Delete a file's R2 objects, local fallback file, thumbnails, and AI analysis artifacts
+async function deleteFileAssets(file) {
+  if (!file) return;
+  const r2Keys = [file.storageKey, file.thumbnailKey].filter(Boolean);
+
+  const analyses = await DocumentAnalysis.find({ fileId: file._id }).lean();
+  for (const a of analyses) {
+    if (a.extractedTextKey) r2Keys.push(a.extractedTextKey);
+  }
+
+  for (const key of r2Keys) {
+    try {
+      await deleteFromR2(key);
+    } catch (err) {
+      console.warn('R2 deletion warning:', err.message);
+    }
+    // Clean up local fallback file if present
+    const localCandidate = path.join(__dirname, '..', 'uploads', path.basename(key));
+    if (fs.existsSync(localCandidate)) {
+      fs.promises.unlink(localCandidate).catch(() => {});
+    }
+  }
+
+  await Promise.all([
+    DocumentChunk.deleteMany({ fileId: file._id }),
+    AnalysisJob.deleteMany({ fileId: file._id }),
+    DocumentAnalysis.deleteMany({ fileId: file._id }),
+  ]);
+}
+
 // Delete User permanently (Cascade cleanup)
 router.delete('/users/:id', async (req, res) => {
   try {
@@ -361,36 +400,61 @@ router.delete('/users/:id', async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    // 1. Delete all files uploaded by this user
-    const userFiles = await File.find({ uploadedBy: targetUserId });
-    for (const file of userFiles) {
-      if (file.storageKey) {
-        try {
-          await deleteFromR2(file.storageKey);
-        } catch (err) {
-          console.warn('R2 deletion warning during user delete:', err.message);
-        }
+    // 1. Collect all files uploaded by this user OR inside groups owned by this user
+    const ownedGroups = await Group.find({ createdBy: targetUserId }).lean();
+    const ownedGroupIds = ownedGroups.map((g) => g._id);
+
+    const filesToDelete = await File.find({
+      $or: [
+        { uploadedBy: targetUserId },
+        ...(ownedGroupIds.length > 0 ? [{ groupId: { $in: ownedGroupIds } }] : []),
+      ],
+    }).lean();
+
+    for (const file of filesToDelete) {
+      await deleteFileAssets(file);
+    }
+    if (filesToDelete.length > 0) {
+      await File.deleteMany({ _id: { $in: filesToDelete.map((f) => f._id) } });
+    }
+
+    // 2. Delete user's profile avatar from R2 if stored
+    if (user.avatarKey) {
+      try {
+        await deleteFromR2(user.avatarKey);
+      } catch (err) {
+        console.warn('R2 avatar deletion warning:', err.message);
       }
     }
-    await File.deleteMany({ uploadedBy: targetUserId });
 
-    // 2. Remove group memberships
+    // 3. Remove group memberships, owned groups, and activities
     await GroupMember.deleteMany({ userId: targetUserId });
-
-    // 3. For groups owned by user, remove or delete them
-    const ownedGroups = await Group.find({ createdBy: targetUserId });
-    for (const group of ownedGroups) {
-      await File.deleteMany({ groupId: group._id });
-      await GroupMember.deleteMany({ groupId: group._id });
-      await Group.deleteOne({ _id: group._id });
+    if (ownedGroupIds.length > 0) {
+      await Promise.all([
+        GroupMember.deleteMany({ groupId: { $in: ownedGroupIds } }),
+        Activity.deleteMany({ groupId: { $in: ownedGroupIds } }),
+        Group.deleteMany({ _id: { $in: ownedGroupIds } }),
+      ]);
     }
+    await Activity.deleteMany({ userId: targetUserId });
 
-    // 4. Delete user record
+    // 4. Delete user's private AI conversations, messages, usage, and OTP records
+    await Promise.all([
+      AIMessage.deleteMany({ userId: targetUserId }),
+      AIConversation.deleteMany({ userId: targetUserId }),
+      AIUsage.deleteMany({ userId: targetUserId }),
+      Otp.deleteMany({ email: user.email }),
+    ]);
+
+    // 5. Unlink Google account & permanently delete user record
+    if (user.googleId) {
+      await User.updateOne({ _id: targetUserId }, { $unset: { googleId: 1 } });
+    }
     await User.deleteOne({ _id: targetUserId });
 
     res.json({
       success: true,
-      message: `User "${user.name}" and associated records deleted permanently.`,
+      message: `User "${user.name}", their Google link, and all uploaded files/records were deleted permanently.`,
     });
   } catch (error) {
     console.error('Admin delete user error:', error);

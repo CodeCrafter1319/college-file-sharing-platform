@@ -3,6 +3,7 @@ import { Icon, Avatar } from "./Icons";
 import { Group, FileItem, GroupMemberItem, ActivityItem, User, api } from "../services/api";
 import { getGroupVisual } from "./LeftSidebar";
 import { getFileCategoryInfo, formatCardTime } from "./GroupWorkspace";
+import { useToast } from "./Toast/ToastContext";
 
 interface GroupInfoDrawerProps {
   isOpen: boolean;
@@ -27,6 +28,7 @@ export function GroupInfoDrawer({
   onGroupUpdated,
   onPreviewFile,
 }: GroupInfoDrawerProps) {
+  const { showToast } = useToast();
   const [activeSubView, setActiveSubView] = useState<"overview" | "media" | "members" | "activity" | "settings">("overview");
   const [members, setMembers] = useState<GroupMemberItem[]>([]);
   const [activities, setActivities] = useState<ActivityItem[]>([]);
@@ -163,8 +165,17 @@ export function GroupInfoDrawer({
       await api.removeGroupMember(groupId, userId);
       setMembers((prev) => prev.filter((m) => m.userId !== userId && m._id !== userId));
       onGroupUpdated();
+      showToast({
+        type: "success",
+        title: "Member removed",
+        message: `${memberName} has been removed from the group.`,
+      });
     } catch (err: any) {
-      alert(err.message || "Failed to remove member");
+      showToast({
+        type: "error",
+        title: "Failed to remove member",
+        message: err.message || "Please try again.",
+      });
     }
   };
 

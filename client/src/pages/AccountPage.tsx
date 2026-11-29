@@ -23,6 +23,8 @@ import {
   setUserInfo,
 } from "../services/api";
 import { Avatar } from "../components/Icons";
+import { GoogleAuthButton } from "../components/GoogleAuthButton";
+import { useToast } from "../components/Toast/ToastContext";
 import { useThrottledCallback } from "../utils/timing";
 
 type AccountTab = "profile" | "security" | "notifications" | "account";
@@ -47,6 +49,7 @@ export function AccountPage({
   onLogout,
   onBackToFiles,
 }: AccountPageProps) {
+  const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<AccountTab>("profile");
   const [accountUser, setAccountUser] = useState<User | null>(user);
   const [isLoadingAccount, setIsLoadingAccount] = useState(true);
@@ -77,6 +80,7 @@ export function AccountPage({
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordBusy, setPasswordBusy] = useState(false);
+  const [googleLinkBusy, setGoogleLinkBusy] = useState(false);
   const [sessionBusy, setSessionBusy] = useState(false);
 
   // Notification Preferences State
@@ -121,13 +125,13 @@ export function AccountPage({
   }, [avatarPreviewUrl]);
 
   const showFeedback = (type: "success" | "error", text: string) => {
-    if (type === "success") {
-      setErrorMsg("");
-      setSuccessMsg(text);
-    } else {
-      setSuccessMsg("");
-      setErrorMsg(text);
-    }
+    setSuccessMsg("");
+    setErrorMsg("");
+    showToast({
+      type,
+      title: type === "success" ? "Account updated" : "Action failed",
+      message: text,
+    });
   };
 
   const handleTabChange = (tab: AccountTab) => {
@@ -409,19 +413,6 @@ export function AccountPage({
         {/* Right Panel */}
         <main className="account-content-area">
           <div className="account-content-inner">
-          {successMsg && (
-            <div className="account-banner success">
-              <Check size={15} />
-              <span>{successMsg}</span>
-            </div>
-          )}
-          {errorMsg && (
-            <div className="account-banner error">
-              <X size={15} />
-              <span>{errorMsg}</span>
-            </div>
-          )}
-
           {isLoadingAccount && !accountUser ? (
             <div className="account-card">
               <div className="spinner" />
@@ -699,6 +690,48 @@ export function AccountPage({
                         </button>
                       </div>
                     </form>
+                  </section>
+
+                  <section className="account-card">
+                    <div className="account-card-head">
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
+                        <h2>Google Account</h2>
+                        {accountUser?.googleLinked ? (
+                          <span className="account-verified-badge" style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                            <CheckCircle2 size={13} /> Linked
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: "12px", color: "#9CA3AF" }}>Not Linked</span>
+                        )}
+                      </div>
+                      <p>
+                        Link your Google account ({accountUser?.email}) to sign in with Google and sync your Google name and profile picture.
+                      </p>
+                    </div>
+
+                    <div style={{ maxWidth: "360px" }}>
+                      <GoogleAuthButton
+                        mode="link"
+                        loading={googleLinkBusy}
+                        onCredential={async (idToken) => {
+                          setGoogleLinkBusy(true);
+                          try {
+                            const res = await api.linkGoogleAccount(idToken);
+                            setAuthToken(res.token);
+                            setUserInfo(res.user);
+                            setAccountUser(res.user);
+                            setFullName(res.user.name || "");
+                            onUpdateUser(res.user);
+                            showFeedback("success", res.message || "Google account linked and profile synced!");
+                          } catch (err: any) {
+                            showFeedback("error", err.message || "Failed to link Google account.");
+                          } finally {
+                            setGoogleLinkBusy(false);
+                          }
+                        }}
+                        onError={(msg) => showFeedback("error", msg)}
+                      />
+                    </div>
                   </section>
 
                   <section className="account-card">

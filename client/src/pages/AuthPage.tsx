@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { User as UserIcon, Lock, Eye, EyeOff, Check, X as XIcon, ArrowLeft, Mail } from "lucide-react";
 import { Icon } from "../components/Icons";
+import { GoogleAuthButton } from "../components/GoogleAuthButton";
+import { useToast } from "../components/Toast/ToastContext";
 import { api, setAuthToken, setUserInfo, User } from "../services/api";
 
 interface AuthPageProps {
@@ -9,9 +11,10 @@ interface AuthPageProps {
   onNavigate?: (path: string) => void;
 }
 
-type AuthView = "login" | "register" | "verify" | "forgot" | "reset";
+type AuthView = "login" | "register" | "google-password" | "verify" | "forgot" | "reset";
 
 export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPageProps) {
+  const { showToast } = useToast();
   // Determine initial view from URL path
   const getViewFromPath = (): AuthView => {
     const path = window.location.pathname.toLowerCase();
@@ -39,8 +42,115 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [pendingGoogleToken, setPendingGoogleToken] = useState("");
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
+
+  const handleGoogleLogin = async (idToken: string) => {
+    setError("");
+    setSuccessMsg("");
+    setGoogleLoading(true);
+    try {
+      const res = await api.googleLogin(idToken);
+      if (res.requiresPasswordSetup && res.email) {
+        setPendingGoogleToken(idToken);
+        setEmail(res.email);
+        setPassword("");
+        setConfirmPassword("");
+        setSuccessMsg("Google account verified! Set a password to store your account and continue.");
+        switchView("google-password");
+        return;
+      }
+      if (res.requiresVerification && res.email) {
+        setEmail(res.email);
+        setResendCooldown(60);
+        setSuccessMsg(res.message || "Please verify your email address to sign in.");
+        switchView("verify");
+        return;
+      }
+      setAuthToken(res.token);
+      setUserInfo(res.user);
+      showToast({
+        type: "success",
+        title: "Signed in",
+        message: `Welcome back, ${res.user.name}!`,
+      });
+      onAuthSuccess(res.user);
+    } catch (err: any) {
+      const msg = err.message || "Google sign-in failed. Please try again.";
+      showToast({ type: "error", title: "Google sign-in failed", message: msg });
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
+
+  const handleGoogleSignup = async (idToken: string) => {
+    setError("");
+    setSuccessMsg("");
+    setGoogleLoading(true);
+    try {
+      const res = await api.googleSignup(idToken);
+      if (res.requiresPasswordSetup && res.email) {
+        setPendingGoogleToken(idToken);
+        setEmail(res.email);
+        setPassword("");
+        setConfirmPassword("");
+        setSuccessMsg("Google account verified! Set a password to store your account and continue.");
+        switchView("google-password");
+        return;
+      }
+      setEmail(res.email);
+      setResendCooldown(60);
+      setSuccessMsg(res.message || "Verification code sent to your email!");
+      switchView("verify");
+    } catch (err: any) {
+      setError(err.message || "Google sign-up failed. Please try again.");
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
+
+  const handleGooglePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setSuccessMsg("");
+
+    if (!pendingGoogleToken) {
+      setError("Your Google session expired. Please click Sign in with Google again.");
+      switchView("login");
+      return;
+    }
+
+    if (password.length < 8 || !/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+      setError("Password must be at least 8 characters and include uppercase, lowercase, and a number.");
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await api.completeGoogleSignup(pendingGoogleToken, password);
+      setPendingGoogleToken("");
+      setEmail(res.email);
+      setResendCooldown(60);
+      showToast({
+        type: "info",
+        title: "Verification code sent",
+        message: `Check ${res.email} for the 6-digit OTP.`,
+      });
+      switchView("verify");
+    } catch (err: any) {
+      const msg = err.message || "Failed to save password. Please try again.";
+      showToast({ type: "error", title: "Sign up failed", message: msg });
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Resend Countdown
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -56,6 +166,7 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
     const pathMap: Record<AuthView, string> = {
       login: "/login",
       register: "/register",
+      "google-password": "/register",
       verify: "/verify",
       forgot: "/forgot-password",
       reset: "/reset-password",
@@ -258,9 +369,15 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
 
       setAuthToken(res.token);
       setUserInfo(res.user);
+      showToast({
+        type: "success",
+        title: "Signed in",
+        message: `Welcome back, ${res.user.name}!`,
+      });
       onAuthSuccess(res.user);
     } catch (err: any) {
-      setError(err.message || "Invalid email or password.");
+      const msg = err.message || "Invalid email or password.";
+      showToast({ type: "error", title: "Sign in failed", message: msg });
     } finally {
       setLoading(false);
     }
@@ -358,12 +475,23 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
 
       setAuthToken(res.token);
       setUserInfo(res.user);
-      setSuccessMsg("Email verified successfully! Redirecting...");
+      showToast({
+        type: "success",
+        title: "Account verified",
+        message: "Welcome to FileShare!",
+      });
       setTimeout(() => {
         onAuthSuccess(res.user);
-      }, 600);
+      }, 450);
     } catch (err: any) {
-      setError(err.message || "Invalid or expired code. Please request a new code.");
+      const msg = err.message || "Invalid or expired code. Please request a new code.";
+      const isExpired = msg.toLowerCase().includes("expired");
+      showToast({
+        type: isExpired ? "warning" : "error",
+        title: isExpired ? "OTP expired" : "Verification failed",
+        message: msg,
+        action: resendCooldown === 0 ? { label: "Resend OTP", onClick: () => handleResendOtp() } : undefined,
+      });
     } finally {
       setLoading(false);
     }
@@ -381,9 +509,14 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
         purpose: view === "reset" ? "password_reset" : "registration",
       });
       setResendCooldown(60);
-      setSuccessMsg(`A new code was sent to ${email.trim()}`);
+      showToast({
+        type: "info",
+        title: "Verification code sent",
+        message: `A new 6-digit code was sent to ${email.trim()}.`,
+      });
     } catch (err: any) {
-      setError(err.message || "Failed to resend code.");
+      const msg = err.message || "Failed to resend code.";
+      showToast({ type: "error", title: "Could not resend OTP", message: msg });
     }
   };
 
@@ -812,6 +945,14 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
                 <h2>Create Account</h2>
               </div>
             )}
+            {view === "google-password" && (
+              <div className="auth-form-heading">
+                <h2>Set Account Password</h2>
+                <p>
+                  Create a password for <strong>{email}</strong> before verifying via OTP.
+                </p>
+              </div>
+            )}
             {view === "verify" && (
               <div className="auth-form-heading">
                 <h2>Verify Email</h2>
@@ -912,7 +1053,7 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
                   </label>
                 </div>
 
-                <button type="submit" className="btn-auth-submit" disabled={loading}>
+                <button type="submit" className="btn-auth-submit" disabled={loading || googleLoading}>
                   {loading ? (
                     <div className="btn-spinner-wrap">
                       <div className="mini-spinner" />
@@ -922,6 +1063,18 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
                     <span>Sign In</span>
                   )}
                 </button>
+
+                <div className="auth-oauth-divider">
+                  <span>OR</span>
+                </div>
+
+                <GoogleAuthButton
+                  mode="signin"
+                  disabled={loading}
+                  loading={googleLoading}
+                  onCredential={handleGoogleLogin}
+                  onError={(msg) => setError(msg)}
+                />
 
                 <div className="auth-footer-prompt">
                   <span>Don't have an account?</span>
@@ -1074,6 +1227,18 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
                   )}
                 </button>
 
+                <div className="auth-oauth-divider">
+                  <span>OR</span>
+                </div>
+
+                <GoogleAuthButton
+                  mode="signup"
+                  disabled={loading}
+                  loading={googleLoading}
+                  onCredential={handleGoogleSignup}
+                  onError={(msg) => setError(msg)}
+                />
+
                 {/* Footer */}
                 <div className="auth-footer-prompt">
                   <span>Already have an account?</span>
@@ -1083,6 +1248,88 @@ export function AuthPage({ onAuthSuccess, initialRoute, onNavigate }: AuthPagePr
                     onClick={() => switchView("login")}
                   >
                     Sign In
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* VIEW 2b: SET PASSWORD FOR NEW GOOGLE ACCOUNT */}
+            {view === "google-password" && (
+              <form onSubmit={handleGooglePasswordSubmit} className="auth-portal-form">
+                <div className="form-group">
+                  <label>Google Email</label>
+                  <div className="input-with-icon">
+                    <Mail size={16} className="field-icon" />
+                    <input type="email" value={email} readOnly disabled />
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label>Password</label>
+                  <div className="input-with-icon">
+                    <Lock size={16} className="field-icon" />
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Min 8 chars, upper, lower, number"
+                      autoComplete="new-password"
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      className="btn-eye-toggle"
+                      onClick={() => setShowPassword(!showPassword)}
+                    >
+                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label>Confirm Password</label>
+                  <div className="input-with-icon">
+                    <Lock size={16} className="field-icon" />
+                    <input
+                      type={showConfirmPassword ? "text" : "password"}
+                      required
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Re-enter password"
+                      autoComplete="new-password"
+                    />
+                    <button
+                      type="button"
+                      className="btn-eye-toggle"
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    >
+                      {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </div>
+
+                <button type="submit" className="btn-auth-submit" disabled={loading}>
+                  {loading ? (
+                    <div className="btn-spinner-wrap">
+                      <div className="mini-spinner" />
+                      <span>Saving & sending OTP...</span>
+                    </div>
+                  ) : (
+                    <span>Save Password & Continue to OTP</span>
+                  )}
+                </button>
+
+                <div className="auth-footer-prompt">
+                  <button
+                    type="button"
+                    className="link-switch-action"
+                    onClick={() => {
+                      setPendingGoogleToken("");
+                      switchView("login");
+                    }}
+                  >
+                    Back to Sign In
                   </button>
                 </div>
               </form>

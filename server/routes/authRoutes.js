@@ -11,6 +11,7 @@ const { requireAuth } = require('../middleware/auth');
 const { authLimiter, otpLimiter } = require('../config/security');
 const { sendOtpEmail } = require('../services/emailService');
 const { getThumbnailPresignedUrl } = require('../services/storageService');
+const { verifyGoogleIdToken } = require('../services/googleAuthService');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'dev_jwt_secret_must_change_in_production_32chars!';
 
@@ -27,7 +28,7 @@ const generateToken = (user) => {
       tokenVersion: user.tokenVersion || 0,
     },
     JWT_SECRET,
-    { expiresIn: '30d' }
+    { expiresIn: '90d' }
   );
 };
 
@@ -283,6 +284,10 @@ router.post('/login', authLimiter, async (req, res) => {
       return res.status(403).json({ message: 'This account has been deactivated. Please contact support.' });
     }
 
+    if (!user.password) {
+      return res.status(401).json({ message: 'This account uses Sign in with Google. Please continue with Google.' });
+    }
+
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
       return res.status(401).json({ message: 'Invalid email or password' });
@@ -451,6 +456,9 @@ router.get('/me', requireAuth, async (req, res) => {
       role: user.role,
       isVerified: user.isVerified,
       isActive: user.isActive !== false,
+      googleLinked: Boolean(user.googleId),
+      authProvider: user.authProvider || 'local',
+      token: generateToken(user),
       notificationPreferences: user.notificationPreferences || {
         newFileUploaded: true,
         groupAnnouncements: true,
@@ -534,6 +542,320 @@ router.put('/profile', requireAuth, async (req, res) => {
   } catch (error) {
     console.error('Update profile error:', error);
     res.status(500).json({ message: error.message || 'Failed to update profile' });
+  }
+});
+
+// ==============================================================
+// 9. GOOGLE OAUTH SIGN UP (Reuses Existing OTP Verification Flow)
+// ==============================================================
+router.post('/google/signup', authLimiter, async (req, res) => {
+  try {
+    const { idToken } = req.body || {};
+    const { googleId, email, name, avatar } = await verifyGoogleIdToken(idToken);
+
+    const [existingByGoogle, existingByEmail] = await Promise.all([
+      User.findOne({ googleId }),
+      User.findOne({ email }),
+    ]);
+
+    if (existingByGoogle) {
+      if (existingByGoogle.isVerified) {
+        return res.status(409).json({
+          message: 'This Google account is already registered. Please sign in with Google.',
+        });
+      }
+
+      const existingWithPw = await User.findById(existingByGoogle._id).select('+password').lean();
+      if (!existingWithPw?.password) {
+        return res.status(200).json({
+          requiresPasswordSetup: true,
+          email: existingByGoogle.email,
+          name,
+          avatar,
+          message: 'Please set a password for your account before verifying your email.',
+        });
+      }
+
+      // Unverified Google signup retrying: update basic profile and re-trigger existing OTP flow
+      existingByGoogle.name = name;
+      if (avatar && !existingByGoogle.avatar) existingByGoogle.avatar = avatar;
+      await existingByGoogle.save();
+
+      const otp = generateOtpCode();
+      await Otp.deleteMany({ email: existingByGoogle.email, purpose: 'registration' });
+      await Otp.create({
+        email: existingByGoogle.email,
+        otp,
+        purpose: 'registration',
+      });
+      await sendOtpEmail(existingByGoogle.email, otp);
+
+      return res.status(200).json({
+        message: `A 6-digit verification code has been sent to ${existingByGoogle.email}.`,
+        email: existingByGoogle.email,
+        requiresVerification: true,
+        devOtp: process.env.NODE_ENV !== 'production' ? otp : undefined,
+      });
+    }
+
+    // Prevent unsafe automatic linking when a local account already owns this email
+    if (existingByEmail) {
+      return res.status(409).json({
+        message: 'An account with this email already exists. Please sign in with your email and password first.',
+      });
+    }
+
+    // New Google user -> require password setup before storing account and sending OTP
+    return res.status(200).json({
+      requiresPasswordSetup: true,
+      email,
+      name,
+      avatar,
+      message: 'Please set a password for your FileShare account to continue.',
+    });
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    console.error('Google signup error:', error);
+    return res.status(500).json({ message: 'Server error during Google sign up. Please try again.' });
+  }
+});
+
+// ==============================================================
+// 9b. COMPLETE GOOGLE SIGNUP WITH PASSWORD -> TRIGGER EXISTING OTP
+// ==============================================================
+router.post('/google/complete-signup', authLimiter, async (req, res) => {
+  try {
+    const { idToken, password } = req.body || {};
+    const { googleId, email, name, avatar } = await verifyGoogleIdToken(idToken);
+
+    if (!validatePasswordStrength(password)) {
+      return res.status(400).json({
+        message: 'Password must be at least 8 characters long and contain at least one uppercase letter, one lowercase letter, and one number',
+      });
+    }
+
+    const [existingByGoogle, existingByEmail] = await Promise.all([
+      User.findOne({ googleId }),
+      User.findOne({ email }),
+    ]);
+
+    if (existingByGoogle) {
+      if (existingByGoogle.isVerified) {
+        return res.status(409).json({
+          message: 'This Google account is already registered. Please sign in with Google.',
+        });
+      }
+      existingByGoogle.name = name;
+      existingByGoogle.password = await bcrypt.hash(password, 12);
+      if (avatar) existingByGoogle.avatar = avatar;
+      await existingByGoogle.save();
+    } else if (existingByEmail) {
+      return res.status(409).json({
+        message: 'An account with this email already exists. Please sign in with your email and password first.',
+      });
+    } else {
+      const hashedPassword = await bcrypt.hash(password, 12);
+      await User.create({
+        name,
+        email,
+        password: hashedPassword,
+        avatar,
+        googleId,
+        authProvider: 'google',
+        role: 'user',
+        isVerified: false,
+      });
+    }
+
+    // Reuse exact existing OTP generation, storage, and email sending flow
+    const otp = generateOtpCode();
+    await Otp.deleteMany({ email, purpose: 'registration' });
+    await Otp.create({
+      email,
+      otp,
+      purpose: 'registration',
+    });
+    await sendOtpEmail(email, otp);
+
+    return res.status(201).json({
+      message: `A 6-digit verification code has been sent to ${email}.`,
+      email,
+      requiresVerification: true,
+      devOtp: process.env.NODE_ENV !== 'production' ? otp : undefined,
+    });
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    console.error('Google complete-signup error:', error);
+    return res.status(500).json({ message: 'Server error during Google sign up. Please try again.' });
+  }
+});
+
+// ==============================================================
+// 10. GOOGLE OAUTH SIGN IN (Direct Login Without OTP)
+// ==============================================================
+router.post('/google/login', authLimiter, async (req, res) => {
+  try {
+    const { idToken } = req.body || {};
+    const { googleId, email, name, avatar } = await verifyGoogleIdToken(idToken);
+
+    const user = await User.findOne({ googleId });
+
+    if (!user) {
+      const localAccountExists = await User.exists({ email });
+      if (localAccountExists) {
+        return res.status(403).json({
+          message: 'An account with this email uses email and password login. Please sign in with your password.',
+        });
+      }
+      // Brand-new Google user on Sign In -> require password setup before OTP
+      return res.status(200).json({
+        requiresPasswordSetup: true,
+        email,
+        name,
+        avatar,
+        message: 'Please set a password for your FileShare account to continue.',
+      });
+    }
+
+    if (user.isActive === false) {
+      return res.status(403).json({ message: 'This account has been deactivated. Please contact support.' });
+    }
+
+    // Do not allow an unverified Google signup to bypass password setup or OTP via login
+    if (user.isVerified === false) {
+      const existingWithPw = await User.findById(user._id).select('+password').lean();
+      if (!existingWithPw?.password) {
+        return res.status(200).json({
+          requiresPasswordSetup: true,
+          email: user.email,
+          name,
+          avatar,
+          message: 'Please set a password for your account before verifying your email.',
+        });
+      }
+      const otp = generateOtpCode();
+      await Otp.deleteMany({ email: user.email, purpose: 'registration' });
+      await Otp.create({
+        email: user.email,
+        otp,
+        purpose: 'registration',
+      });
+      await sendOtpEmail(user.email, otp);
+
+      return res.status(403).json({
+        requiresVerification: true,
+        email: user.email,
+        message: 'Please verify your email address to sign in. A new verification code has been sent.',
+        devOtp: process.env.NODE_ENV !== 'production' ? otp : undefined,
+      });
+    }
+
+    user.lastLogin = new Date();
+    await user.save();
+
+    const token = generateToken(user);
+
+    return res.json({
+      message: 'Signed in successfully',
+      token,
+      user: {
+        id: user._id.toString(),
+        _id: user._id.toString(),
+        name: user.name,
+        email: user.email,
+        avatar: user.avatar,
+        role: user.role,
+        isVerified: user.isVerified,
+        createdAt: user.createdAt,
+        rollNumber: user.rollNumber || user.rollNo || '',
+        rollNo: user.rollNo || user.rollNumber || '',
+        department: user.department || '',
+        semester: user.semester || '',
+        division: user.division || '',
+        batch: user.batch || '',
+      },
+    });
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    console.error('Google login error:', error);
+    return res.status(500).json({ message: 'Server error during Google sign in. Please try again.' });
+  }
+});
+
+// ==============================================================
+// 11. LINK GOOGLE ACCOUNT & SYNC PROFILE (Authenticated Users Only)
+// ==============================================================
+router.post('/google/link', requireAuth, authLimiter, async (req, res) => {
+  try {
+    const { idToken } = req.body || {};
+    const { googleId, email, name, avatar } = await verifyGoogleIdToken(idToken);
+
+    const user = await User.findById(req.user.id);
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    // Ensure the Google account email matches the authenticated FileShare email
+    if (email !== user.email.toLowerCase().trim()) {
+      return res.status(403).json({
+        message: `Google account email (${email}) does not match your FileShare account email (${user.email}).`,
+      });
+    }
+
+    // Ensure this Google account is not already linked to a different user
+    const existingOther = await User.findOne({ googleId, _id: { $ne: user._id } }).lean();
+    if (existingOther) {
+      return res.status(409).json({
+        message: 'This Google account is already linked to another FileShare user.',
+      });
+    }
+
+    user.googleId = googleId;
+    if (name) user.name = name;
+    if (avatar) {
+      user.avatar = avatar;
+      user.avatarKey = '';
+    }
+    user.isVerified = true;
+    await user.save();
+
+    const token = generateToken(user);
+
+    return res.json({
+      message: 'Google account linked! Your name and profile picture have been updated from Google.',
+      token,
+      user: {
+        id: user._id.toString(),
+        _id: user._id.toString(),
+        name: user.name,
+        email: user.email,
+        avatar: user.avatar,
+        role: user.role,
+        isVerified: user.isVerified,
+        googleLinked: true,
+        authProvider: user.authProvider || 'local',
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
+        rollNumber: user.rollNumber || user.rollNo || '',
+        rollNo: user.rollNo || user.rollNumber || '',
+        department: user.department || '',
+        semester: user.semester || '',
+        division: user.division || '',
+        batch: user.batch || '',
+      },
+    });
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    console.error('Google link error:', error);
+    return res.status(500).json({ message: 'Failed to link Google account. Please try again.' });
   }
 });
 

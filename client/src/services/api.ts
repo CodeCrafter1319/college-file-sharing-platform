@@ -19,6 +19,8 @@ export interface User {
   role?: string;
   isVerified?: boolean;
   isActive?: boolean;
+  googleLinked?: boolean;
+  authProvider?: string;
   notificationPreferences?: NotificationPreferences;
   createdAt?: string;
   updatedAt?: string;
@@ -37,6 +39,8 @@ export interface HierarchyItem {
   value: string;
   parentId?: string | null;
   isActive?: boolean;
+  googleLinked?: boolean;
+  authProvider?: string;
 }
 
 export interface Group {
@@ -373,6 +377,55 @@ export const api = {
     return res.json();
   },
 
+  googleSignup: async (idToken: string): Promise<{ message: string; email: string; requiresVerification?: boolean; requiresPasswordSetup?: boolean; name?: string; avatar?: string; devOtp?: string }> => {
+    const res = await fetch(`${API_URL}/auth/google/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken }),
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  completeGoogleSignup: async (idToken: string, password: string): Promise<{ message: string; email: string; requiresVerification: boolean; devOtp?: string }> => {
+    const res = await fetch(`${API_URL}/auth/google/complete-signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken, password }),
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
+  googleLogin: async (idToken: string): Promise<{ token: string; user: User; message: string; requiresVerification?: boolean; requiresPasswordSetup?: boolean; email?: string; name?: string; avatar?: string }> => {
+    const res = await fetch(`${API_URL}/auth/google/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken }),
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed.requiresVerification) return parsed;
+        throw new Error(parsed.message || text);
+      } catch (e: any) {
+        throw new Error(e?.message || text);
+      }
+    }
+    return JSON.parse(text);
+  },
+
+  linkGoogleAccount: async (idToken: string): Promise<{ token: string; user: User; message: string }> => {
+    const res = await fetch(`${API_URL}/auth/google/link`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ idToken }),
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
   resendOtp: async (data: { email: string; purpose?: string }): Promise<{ message: string; devOtp?: string }> => {
     const res = await fetch(`${API_URL}/auth/resend-otp`, {
       method: 'POST',
@@ -403,10 +456,13 @@ export const api = {
     return res.json();
   },
 
-  getMe: async (): Promise<User> => {
+  getMe: async (): Promise<User & { token?: string }> => {
     const res = await fetch(`${API_URL}/auth/me`, { headers: getHeaders() });
     if (!res.ok) throw new Error(await getError(res));
-    return res.json();
+    const data = await res.json();
+    if (data?.token) setAuthToken(data.token);
+    if (data?.id || data?._id) { const { token: _t, ...userOnly } = data; setUserInfo(userOnly); }
+    return data;
   },
 
   updateProfile: async (data: { name?: string; avatar?: string; password?: string }): Promise<{ token: string; user: User }> => {

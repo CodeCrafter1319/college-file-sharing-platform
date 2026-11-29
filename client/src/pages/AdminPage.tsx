@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useToast } from "../components/Toast/ToastContext";
 import {
   Shield,
   Users,
@@ -50,6 +51,7 @@ type TabType = "metrics" | "users" | "groups" | "files" | "storage";
 
 export function AdminPage({ user, onNavigate }: AdminPageProps) {
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<TabType>("metrics");
 
   // Search and filter states
@@ -154,8 +156,9 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
       queryClient.invalidateQueries({ queryKey: ["admin-metrics"] });
+      showToast({ type: "success", title: "User status updated" });
     },
-    onError: (err: any) => alert(err.message || "Failed to update user status"),
+    onError: (err: any) => showToast({ type: "error", title: "Failed to update user status", message: err.message }),
   });
 
   const toggleUserRoleMutation = useMutation({
@@ -164,8 +167,9 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
       queryClient.invalidateQueries({ queryKey: ["admin-metrics"] });
+      showToast({ type: "success", title: "User role updated" });
     },
-    onError: (err: any) => alert(err.message || "Failed to update user role"),
+    onError: (err: any) => showToast({ type: "error", title: "Failed to update user role", message: err.message }),
   });
 
   const deleteUserMutation = useMutation({
@@ -176,8 +180,9 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
       queryClient.invalidateQueries({ queryKey: ["admin-groups"] });
       queryClient.invalidateQueries({ queryKey: ["admin-files"] });
       setUserToDelete(null);
+      showToast({ type: "success", title: "User deleted", message: "User and all associated files removed." });
     },
-    onError: (err: any) => alert(err.message || "Failed to delete user"),
+    onError: (err: any) => showToast({ type: "error", title: "Failed to delete user", message: err.message }),
   });
 
   // Group Actions
@@ -188,8 +193,9 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
       queryClient.invalidateQueries({ queryKey: ["admin-metrics"] });
       queryClient.invalidateQueries({ queryKey: ["admin-files"] });
       setGroupToDelete(null);
+      showToast({ type: "success", title: "Group deleted" });
     },
-    onError: (err: any) => alert(err.message || "Failed to delete group"),
+    onError: (err: any) => showToast({ type: "error", title: "Failed to delete group", message: err.message }),
   });
 
   // File Actions
@@ -200,8 +206,9 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
       queryClient.invalidateQueries({ queryKey: ["admin-metrics"] });
       queryClient.invalidateQueries({ queryKey: ["admin-storage"] });
       setFileToDelete(null);
+      showToast({ type: "success", title: "File deleted" });
     },
-    onError: (err: any) => alert(err.message || "Failed to delete file"),
+    onError: (err: any) => showToast({ type: "error", title: "Failed to delete file", message: err.message }),
   });
 
   const handleCopyInviteCode = (code: string) => {

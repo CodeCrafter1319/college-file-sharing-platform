@@ -9,6 +9,7 @@ import { NotFoundPage } from "./pages/NotFoundPage";
 import { AdminPage } from "./pages/AdminPage";
 import { AccountPage } from "./pages/AccountPage";
 import { AIStudyPage } from "./pages/AIStudyPage";
+import { ToastProvider, useToast } from "./components/Toast/ToastContext";
 
 // Authenticated Application Components
 import { LeftSidebar } from "./components/LeftSidebar";
@@ -57,6 +58,12 @@ function StandaloneFilePreview({
     retry: 1,
   });
 
+  useEffect(() => {
+    document.title = data?.file?.originalName
+      ? `Preview - ${data.file.originalName} | FileShare`
+      : "Preview | FileShare";
+  }, [data?.file?.originalName]);
+
   if (isLoading) {
     return (
       <div className="preview-container">
@@ -99,6 +106,7 @@ function StandaloneFilePreview({
 
 export function AppContent() {
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
 
   // Authentication State
   const [user, setUser] = useState<User | null>(() => getUserInfo());
@@ -150,6 +158,25 @@ export function AppContent() {
     return () => window.removeEventListener("auth:unauthorized", handleUnauthorized);
   }, [navigate]);
 
+  // Sliding 90-day (3-month) session refresh whenever the user opens the site
+  useEffect(() => {
+    if (!getAuthToken()) return;
+    let cancelled = false;
+    api
+      .getMe()
+      .then((freshUser) => {
+        if (!cancelled && freshUser) {
+          setUser(freshUser);
+        }
+      })
+      .catch(() => {
+        // 401 is handled globally by auth:unauthorized
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Logout handler
   const handleLogout = () => {
     removeAuthToken();
@@ -166,7 +193,7 @@ export function AppContent() {
 
     // Check if user was trying to access a protected URL before being redirected to login
     const savedRedirect = sessionStorage.getItem("redirect_after_login");
-    if (savedRedirect && (savedRedirect.startsWith("/app") || savedRedirect.startsWith("/account") || savedRedirect.startsWith("/admin"))) {
+    if (savedRedirect && (savedRedirect.startsWith("/app") || savedRedirect.startsWith("/account") || savedRedirect.startsWith("/admin") || savedRedirect.startsWith("/ai-study"))) {
       sessionStorage.removeItem("redirect_after_login");
       navigate(savedRedirect);
     } else {
@@ -265,6 +292,11 @@ export function AppContent() {
       queryClient.invalidateQueries({ queryKey: ["groups"] });
       const newGroupId = res.group.id || res.group._id;
       navigateToGroup(newGroupId);
+      showToast({
+        type: "success",
+        title: "Group created",
+        message: `"${res.group.name}" is ready for sharing.`,
+      });
     },
   });
 
@@ -275,6 +307,11 @@ export function AppContent() {
       queryClient.invalidateQueries({ queryKey: ["groups"] });
       const joinedGroupId = res.group.id || res.group._id;
       navigateToGroup(joinedGroupId);
+      showToast({
+        type: "success",
+        title: "Joined group",
+        message: `You are now a member of "${res.group.name}".`,
+      });
     },
   });
 
@@ -283,12 +320,22 @@ export function AppContent() {
     if (!fileToDelete) return;
     setIsDeletingFile(true);
     try {
+      const deletedName = fileToDelete.originalName;
       await api.deleteFile(fileToDelete.id || fileToDelete._id);
       queryClient.invalidateQueries({ queryKey: ["group-files", selectedGroupId] });
       queryClient.invalidateQueries({ queryKey: ["groups"] });
       setFileToDelete(null);
+      showToast({
+        type: "success",
+        title: "File deleted",
+        message: `"${deletedName}" was permanently removed.`,
+      });
     } catch (err: any) {
-      alert(err.message || "Failed to delete file");
+      showToast({
+        type: "error",
+        title: "Failed to delete file",
+        message: err.message || "Please try again.",
+      });
     } finally {
       setIsDeletingFile(false);
     }
@@ -303,6 +350,11 @@ export function AppContent() {
       queryClient.invalidateQueries({ queryKey: ["groups"] });
       setIsDeleteGroupModalOpen(false);
       setIsGroupInfoOpen(false);
+      showToast({
+        type: "success",
+        title: "Group deleted",
+        message: "The group and its files have been removed.",
+      });
       const remaining = groups.filter((g) => (g.id || g._id) !== selectedGroupId);
       if (remaining.length > 0) {
         navigateToGroup(remaining[0].id || remaining[0]._id);
@@ -311,7 +363,11 @@ export function AppContent() {
         navigate("/app");
       }
     } catch (err: any) {
-      alert(err.message || "Failed to delete group");
+      showToast({
+        type: "error",
+        title: "Failed to delete group",
+        message: err.message || "Please try again.",
+      });
     } finally {
       setIsDeletingGroup(false);
     }
@@ -321,6 +377,27 @@ export function AppContent() {
   // ROUTE RESOLVER & GUARDS
   // ==============================================================
   const normalizedPath = currentPath.toLowerCase().replace(/\/+$/, "") || "/";
+
+  useEffect(() => {
+    if (normalizedPath.startsWith("/ai-study/") || normalizedPath.startsWith("/app/preview/")) {
+      return; // Managed by AIStudyPage / StandaloneFilePreview
+    }
+    if (previewFile?.originalName) {
+      document.title = `Preview - ${previewFile.originalName} | FileShare`;
+    } else if (normalizedPath === "/account") {
+      document.title = "Account Settings | FileShare";
+    } else if (normalizedPath.startsWith("/admin")) {
+      document.title = "Admin Portal | FileShare";
+    } else if (normalizedPath.startsWith("/app")) {
+      document.title = currentGroup?.name ? `${currentGroup.name} | FileShare` : "Workspace | FileShare";
+    } else if (normalizedPath === "/login") {
+      document.title = "Sign In | FileShare";
+    } else if (normalizedPath === "/register") {
+      document.title = "Register | FileShare";
+    } else {
+      document.title = "FileShare";
+    }
+  }, [normalizedPath, currentGroup?.name, previewFile?.originalName]);
 
   // 1. PUBLIC ROUTE: Landing Page ('/') — redirect logged-in users directly to '/app'
   if (normalizedPath === "/") {
@@ -672,7 +749,9 @@ export function AppContent() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <AppContent />
+      <ToastProvider>
+        <AppContent />
+      </ToastProvider>
     </QueryClientProvider>
   );
 }

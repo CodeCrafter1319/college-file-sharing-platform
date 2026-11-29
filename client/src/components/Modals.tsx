@@ -1,8 +1,10 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Upload, Folder, CloudUpload, X, FileText, Loader2 } from "lucide-react";
 import { Icon, Avatar } from "./Icons";
 import { Group, FileItem, User, ActivityItem, api } from "../services/api";
 import { generateClientThumbnail } from "../utils/clientThumbnail";
+import { useToast } from "./Toast/ToastContext";
 
 // 1. Create Group Modal
 export function CreateGroupModal({
@@ -208,6 +210,7 @@ export function UploadModal({
 }) {
   const initialGroupId = defaultGroupId || targetGroup?.id || (targetGroup as any)?._id || (groups[0]?.id || (groups[0] as any)?._id || "");
   const [groupId, setGroupId] = useState(initialGroupId);
+  const { showToast, updateToast } = useToast();
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -258,55 +261,95 @@ export function UploadModal({
 
     setLoading(true);
     setError("");
+    const uploadingFile = file;
+    const toastId = showToast({
+      type: "loading",
+      title: "Uploading your document",
+      message: `Uploading "${uploadingFile.name}"...`,
+      duration: 0,
+    });
     try {
-      const thumbnailBlob = await generateClientThumbnail(file);
-      await api.uploadFile(targetId, file, thumbnailBlob);
+      const thumbnailBlob = await generateClientThumbnail(uploadingFile);
+      await api.uploadFile(targetId, uploadingFile, thumbnailBlob);
+      updateToast(toastId, {
+        type: "success",
+        title: "File uploaded",
+        message: `"${uploadingFile.name}" is now available in the group.`,
+      });
       setFile(null);
       onSuccess();
       onClose();
     } catch (err: any) {
-      setError(err.message || "Failed to upload file");
+      const msg = err.message || "Failed to upload file";
+      setError(msg);
+      updateToast(toastId, {
+        type: "error",
+        title: "File upload failed",
+        message: msg,
+        action: {
+          label: "Retry",
+          onClick: () => {
+            handleUpload({ preventDefault: () => {} } as React.FormEvent);
+          },
+        },
+      });
     } finally {
       setLoading(false);
     }
   };
 
+  const formatFileSize = (bytes: number) => {
+    if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  };
+
+  const fileExtension = file?.name.split(".").pop()?.toUpperCase() || "";
+
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-card" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div className="modal-title-wrap">
-            <div className="modal-icon-badge blue">
-              <Icon name="upload" size={18} />
+    <div className="modal-overlay" onClick={loading ? undefined : onClose}>
+      <div className="modal-card upload-modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="upload-modal-header">
+          <div className="upload-modal-title-group">
+            <div className="upload-modal-icon" aria-hidden="true">
+              <Upload size={20} strokeWidth={2.2} />
             </div>
-            <div>
+            <span className="upload-modal-vsep" aria-hidden="true" />
+            <div className="upload-modal-headings">
               <h3>{activeGroup ? `Upload File to ${activeGroup.name}` : "Upload File to Group"}</h3>
-              <p>{activeGroup ? `File will be uploaded directly to ${activeGroup.name}` : "Share notes, documents, slides, or archives with group members"}</p>
+              <p>
+                {activeGroup
+                  ? `File will be uploaded directly to ${activeGroup.name}`
+                  : "Share notes, documents, slides, or archives with group members"}
+              </p>
             </div>
           </div>
-          <button className="modal-close-btn" onClick={onClose}>
-            <Icon name="x" size={16} />
+          <button
+            type="button"
+            className="upload-modal-close-btn"
+            onClick={onClose}
+            disabled={loading}
+            aria-label="Close upload modal"
+          >
+            <X size={18} />
           </button>
         </div>
 
         {error && <div className="modal-error-banner">{error}</div>}
 
-        <form onSubmit={handleUpload}>
+        <form onSubmit={handleUpload} className="upload-modal-form">
           {activeGroup ? (
-            <div className="form-group">
+            <div className="upload-modal-field">
               <label>Target Group</label>
-              <div className="upload-group-locked-display">
-                <div className="locked-group-icon">
-                  <Icon name="folder" size={16} />
-                </div>
-                <span className="locked-group-name">{activeGroup.name}</span>
-                <span className="locked-group-pill">Current Group</span>
+              <div className="upload-modal-group-box">
+                <Folder size={17} color="#FFFFFF" />
+                <span className="upload-modal-group-name">{activeGroup.name}</span>
               </div>
             </div>
           ) : (
-            <div className="form-group">
+            <div className="upload-modal-field">
               <label>Select Target Group *</label>
               <select
+                className="upload-modal-select"
                 value={groupId}
                 onChange={(e) => setGroupId(e.target.value)}
                 required
@@ -324,14 +367,14 @@ export function UploadModal({
             </div>
           )}
 
-          <div className="form-group">
+          <div className="upload-modal-field">
             <label>File *</label>
             <div
-              className={`fileshare-dropzone ${isDragOver ? "dragover" : ""} ${file ? "has-file" : ""}`}
+              className={`upload-modal-dropzone ${isDragOver ? "dragover" : ""} ${file ? "has-file" : ""}`}
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => !loading && fileInputRef.current?.click()}
             >
               <input
                 type="file"
@@ -340,32 +383,69 @@ export function UploadModal({
                 onChange={(e) => setFile(e.target.files?.[0] || null)}
               />
 
-              <div className="dropzone-icon">
-                <Icon name="upload" size={24} />
-              </div>
-
               {file ? (
-                <div className="dropzone-file-selected">
-                  <strong>{file.name}</strong>
-                  <span>{(file.size / (1024 * 1024)).toFixed(2)} MB</span>
-                  <small style={{ color: "#FF7A1A", marginTop: 4 }}>Click or drag another file to replace</small>
+                <div className="upload-modal-selected">
+                  <div className="upload-modal-selected-icon">
+                    <FileText size={22} color="#FF8500" />
+                  </div>
+                  <div className="upload-modal-selected-meta">
+                    <strong title={file.name}>{file.name}</strong>
+                    <span>
+                      {fileExtension ? `${fileExtension} · ` : ""}
+                      {formatFileSize(file.size)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="upload-modal-remove-file"
+                    disabled={loading}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setFile(null);
+                      if (fileInputRef.current) fileInputRef.current.value = "";
+                    }}
+                    title="Remove selected file"
+                  >
+                    <X size={15} />
+                    <span>Remove</span>
+                  </button>
                 </div>
               ) : (
-                <div className="dropzone-instructions">
-                  <strong>Drag and drop your file here</strong>
-                  <span>or click to browse files from your computer</span>
-                  <small>PDF, DOCX, PPTX, XLSX, ZIP, Images up to 50 MB</small>
-                </div>
+                <>
+                  <div className="upload-modal-cloud-icon" aria-hidden="true">
+                    <CloudUpload size={34} strokeWidth={1.8} color="#FFFFFF" />
+                  </div>
+                  <div className="upload-modal-drop-text">
+                    <strong>Drag and drop your file here</strong>
+                    <span>or click to browse from your computer</span>
+                  </div>
+                </>
               )}
             </div>
           </div>
 
-          <div className="modal-footer">
-            <button type="button" className="btn-secondary" onClick={onClose} disabled={loading}>
+          <div className="upload-modal-footer">
+            <button
+              type="button"
+              className="upload-modal-btn-cancel"
+              onClick={onClose}
+              disabled={loading}
+            >
               Cancel
             </button>
-            <button type="submit" className="btn-primary" disabled={loading || !file || !groupId}>
-              {loading ? "Uploading to R2..." : "Upload File"}
+            <button
+              type="submit"
+              className="upload-modal-btn-submit"
+              disabled={loading || !file || !groupId}
+            >
+              {loading ? (
+                <span className="upload-modal-btn-loading">
+                  <Loader2 size={15} className="fs-toast-spin" />
+                  <span>Uploading...</span>
+                </span>
+              ) : (
+                <span>Upload File</span>
+              )}
             </button>
           </div>
         </form>

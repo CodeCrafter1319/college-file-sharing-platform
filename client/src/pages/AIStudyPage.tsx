@@ -29,6 +29,7 @@ import {
   AIConversationItem,
   AIMessageItem,
 } from "../services/api";
+import { useToast } from "../components/Toast/ToastContext";
 
 type AnalysisSectionId =
   | "overview"
@@ -63,6 +64,8 @@ interface AIStudyPageProps {
 }
 
 export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
+  const { showToast, updateToast } = useToast();
+  const analysisToastIdRef = useRef<string | null>(null);
   const [analysisState, setAnalysisState] = useState<AIAnalysisStatusResponse | null>(null);
   const [initialError, setInitialError] = useState<string | null>(null);
   const [isTriggering, setIsTriggering] = useState(true);
@@ -106,14 +109,41 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
       try {
         const res = await api.startAIAnalysis(fileId, retry);
         setAnalysisState(res);
+        if (res.status === "queued" || res.status === "extracting" || res.status === "analyzing") {
+          analysisToastIdRef.current = showToast({
+            type: "loading",
+            title: "Analyzing document",
+            message: "AI is processing your file.",
+            duration: 0,
+          });
+        } else if (res.status === "failed") {
+          showToast({
+            type: "error",
+            title: "Analysis failed",
+            message: res.errorMessage || "Could not analyze this document.",
+            action: { label: "Retry", onClick: () => initAnalysis(true) },
+          });
+        }
       } catch (err) {
-        setInitialError((err as Error).message || "Failed to load document analysis");
+        const msg = (err as Error).message || "Failed to load document analysis";
+        setInitialError(msg);
+        const isQuota = msg.toLowerCase().includes("limit") || msg.toLowerCase().includes("quota");
+        showToast({
+          type: isQuota ? "warning" : "error",
+          title: isQuota ? "AI usage limit reached" : "Analysis unavailable",
+          message: msg,
+        });
       } finally {
         setIsTriggering(false);
       }
     },
-    [fileId]
+    [fileId, showToast]
   );
+
+  useEffect(() => {
+    const fileName = analysisState?.file?.originalName;
+    document.title = fileName ? `AI Study - ${fileName} | FileShare` : "AI Study | FileShare";
+  }, [analysisState?.file?.originalName]);
 
   useEffect(() => {
     initAnalysis(false);
@@ -131,6 +161,35 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
             if (pollTimerRef.current) {
               clearInterval(pollTimerRef.current);
               pollTimerRef.current = null;
+            }
+            if (next.status === "completed") {
+              if (analysisToastIdRef.current) {
+                updateToast(analysisToastIdRef.current, {
+                  type: "success",
+                  title: "Analysis completed",
+                  message: "Your document study guide is ready.",
+                });
+                analysisToastIdRef.current = null;
+              } else {
+                showToast({
+                  type: "success",
+                  title: "Analysis completed",
+                  message: "Your document study guide is ready.",
+                });
+              }
+            } else if (next.status === "failed") {
+              const failOpts = {
+                type: "error" as const,
+                title: "Analysis failed",
+                message: next.errorMessage || "Could not analyze this document.",
+                action: { label: "Retry", onClick: () => initAnalysis(true) },
+              };
+              if (analysisToastIdRef.current) {
+                updateToast(analysisToastIdRef.current, failOpts);
+                analysisToastIdRef.current = null;
+              } else {
+                showToast(failOpts);
+              }
             }
           }
         } catch {
@@ -303,11 +362,26 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
         onError: (msg) => {
           setChatError(msg);
           setLastFailedPrompt(text);
+          const isQuota = msg.toLowerCase().includes("limit") || msg.toLowerCase().includes("quota");
+          showToast({
+            type: isQuota ? "warning" : "error",
+            title: isQuota ? "AI usage limit reached" : "AI response failed",
+            message: msg,
+            action: !isQuota ? { label: "Retry", onClick: () => sendMessage(text) } : undefined,
+          });
         },
       });
     } catch (err) {
-      setChatError((err as Error).message || "Failed to get AI response");
+      const msg = (err as Error).message || "Failed to get AI response";
+      setChatError(msg);
       setLastFailedPrompt(text);
+      const isQuota = msg.toLowerCase().includes("limit") || msg.toLowerCase().includes("quota");
+      showToast({
+        type: isQuota ? "warning" : "error",
+        title: isQuota ? "AI usage limit reached" : "Chat request failed",
+        message: msg,
+        action: !isQuota ? { label: "Retry", onClick: () => sendMessage(text) } : undefined,
+      });
     } finally {
       setIsStreaming(false);
       setStreamingText("");

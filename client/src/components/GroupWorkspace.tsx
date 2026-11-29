@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { Sparkles } from "lucide-react";
 import { Icon, Avatar } from "./Icons";
+import { useToast } from "./Toast/ToastContext";
 import { Group, FileItem, api } from "../services/api";
 import { getGroupVisual } from "./LeftSidebar";
 import { FileThumbnail } from "./FileThumbnail";
@@ -84,6 +85,7 @@ export function GroupWorkspace({
   activeMemberFilter,
   onClearMemberFilter,
 }: GroupWorkspaceProps) {
+  const { showToast } = useToast();
   // Toolbar state
   const [searchQuery, setSearchQuery] = useState("");
   const debouncedSearchQuery = useDebouncedValue(searchQuery, 260);
@@ -519,7 +521,15 @@ export function GroupWorkspace({
                             href={downloadUrl}
                             download={file.originalName}
                             className="card-context-item"
-                            onClick={() => setOpenCardMenuId(null)}
+                            onClick={() => {
+                              setOpenCardMenuId(null);
+                              showToast({
+                                type: "info",
+                                title: "Downloading file",
+                                message: file.originalName,
+                                duration: 2500,
+                              });
+                            }}
                           >
                             <Icon name="download" size={14} />
                             <span>Download</span>
@@ -655,6 +665,14 @@ export function GroupWorkspace({
                       download={file.originalName}
                       className="list-action-btn"
                       title="Download"
+                      onClick={() =>
+                        showToast({
+                          type: "info",
+                          title: "Downloading file",
+                          message: file.originalName,
+                          duration: 2500,
+                        })
+                      }
                     >
                       <Icon name="download" size={15} />
                     </a>
