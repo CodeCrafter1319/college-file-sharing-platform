@@ -1137,7 +1137,7 @@ export function NotificationsModal({
                 </div>
               )}
 
-              {!hasMore && notifications.length > 0 && !error && (
+              {!hasMore && notifications.length > 5 && !error && (
                 <div className="notif-modal-end">You're all caught up.</div>
               )}
 

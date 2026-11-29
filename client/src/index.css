@@ -9741,18 +9741,18 @@ button {
    RECENT NOTIFICATIONS MODAL — BLACK & ORANGE ENTERPRISE UI
    ========================================================= */
 .modal-card.notif-modal-card {
-  width: min(860px, calc(100vw - 32px));
-  max-width: 860px;
+  width: min(540px, calc(100vw - 32px));
+  max-width: 540px;
   max-height: 78vh;
-  padding: 28px 30px;
-  background: #090909;
-  border: 1px solid #383838;
-  border-radius: 22px;
+  padding: 24px 26px;
+  background: #0B0B0D;
+  border: 1px solid #303036;
+  border-radius: 20px;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78);
   color: #FFFFFF;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
 }
 
 .notif-modal-header {
@@ -9774,8 +9774,8 @@ button {
   width: 46px;
   height: 46px;
   border-radius: 12px;
-  background: #141416;
-  border: 1px solid #2C2C32;
+  background: #040405;
+  border: 1px solid #242429;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -9832,7 +9832,7 @@ button {
 
 .notif-modal-list {
   flex: 1;
-  min-height: 180px;
+  min-height: 0;
   overflow-y: auto;
   padding-right: 4px;
   display: flex;
@@ -9860,8 +9860,8 @@ button {
   width: 40px;
   height: 40px;
   border-radius: 11px;
-  background: #090909;
-  border: 1px solid #2A2A30;
+  background: #040405;
+  border: 1px solid #242429;
   display: flex;
   align-items: center;
   justify-content: center;
