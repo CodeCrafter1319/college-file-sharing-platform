@@ -1004,6 +1004,17 @@ export const api = {
     }
   },
 
+  getAdminLogs: async (params?: { search?: string; category?: string; limit?: number }): Promise<{ logs: AdminLogItem[]; total: number }> => {
+    const query = new URLSearchParams();
+    if (params?.search) query.append('search', params.search);
+    if (params?.category && params.category !== 'all') query.append('category', params.category);
+    if (params?.limit) query.append('limit', String(params.limit));
+
+    const res = await fetch(`${API_URL}/admin/logs?${query.toString()}`, { headers: getHeaders() });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
   getAdminStorage: async (): Promise<AdminStorageTelemetry> => {
     const res = await fetch(`${API_URL}/admin/storage`, { headers: getHeaders() });
     if (!res.ok) throw new Error(await getError(res));
@@ -1113,5 +1124,17 @@ export interface AIMessageItem {
   message: string;
   answerMode?: 'document_only' | 'document_plus_general';
   sourceReferences?: AISourceReference[];
+  createdAt: string;
+}
+
+export interface AdminLogItem {
+  id: string;
+  category: 'files' | 'groups' | 'ai' | 'moderation';
+  action: string;
+  details: string;
+  status: 'success' | 'info' | 'error';
+  actorName: string;
+  actorEmail: string;
+  groupName: string;
   createdAt: string;
 }

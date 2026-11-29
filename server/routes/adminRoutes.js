@@ -47,6 +47,18 @@ function getFileCategory(originalName, mimeType) {
   return 'Other';
 }
 
+// Helper: Scope files strictly to existing groups and existing uploaders (excludes orphaned records)
+async function getActiveFileScopeQuery() {
+  const [groupIds, userIds] = await Promise.all([
+    Group.distinct('_id'),
+    User.distinct('_id'),
+  ]);
+  return {
+    groupId: { $in: groupIds },
+    uploadedBy: { $in: userIds },
+  };
+}
+
 // ==============================================================
 // 1. OVERVIEW & METRICS (DAU, WAU, MAU, Storage, Counts, Trends)
 // ==============================================================
@@ -56,6 +68,8 @@ router.get('/metrics', async (req, res) => {
     const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+    const activeFileScope = await getActiveFileScopeQuery();
 
     // 1. User Metrics & DAU / WAU / MAU
     const [
@@ -73,7 +87,7 @@ router.get('/metrics', async (req, res) => {
       User.countDocuments({ isVerified: true }),
       User.countDocuments({ role: 'admin' }),
       Group.countDocuments(),
-      File.countDocuments(),
+      File.countDocuments(activeFileScope),
     ]);
 
     // DAU: Users who logged in within last 24h OR performed an activity within last 24h
@@ -103,6 +117,7 @@ router.get('/metrics', async (req, res) => {
 
     // 2. Storage Aggregation
     const storageAgg = await File.aggregate([
+      { $match: activeFileScope },
       {
         $group: {
           _id: null,
@@ -630,7 +645,10 @@ router.get('/files', async (req, res) => {
     if (sort === 'largest') sortOption = { fileSize: -1 };
     if (sort === 'smallest') sortOption = { fileSize: 1 };
 
-    const files = await File.find(query)
+    const activeFileScope = await getActiveFileScopeQuery();
+    const finalQuery = { ...activeFileScope, ...query };
+
+    const files = await File.find(finalQuery)
       .populate('uploadedBy', 'name email avatar')
       .populate('groupId', 'name inviteCode')
       .sort(sortOption)
@@ -699,12 +717,14 @@ router.delete('/files/:id', async (req, res) => {
 // ==============================================================
 router.get('/storage', async (req, res) => {
   try {
+    const activeFileScope = await getActiveFileScopeQuery();
     const [allFiles, totalStorageAgg] = await Promise.all([
-      File.find()
+      File.find(activeFileScope)
         .populate('uploadedBy', 'name email avatar')
         .populate('groupId', 'name inviteCode')
         .lean(),
       File.aggregate([
+        { $match: activeFileScope },
         {
           $group: {
             _id: null,
@@ -818,6 +838,92 @@ router.get('/storage', async (req, res) => {
   } catch (error) {
     console.error('Admin storage fetch error:', error);
     res.status(500).json({ message: 'Failed to fetch storage telemetry: ' + error.message });
+  }
+});
+
+// ==============================================================
+// 6. SYSTEM & ACTIVITY LOGS
+// ==============================================================
+function classifyLogCategory(action = '') {
+  const lower = action.toLowerCase();
+  if (lower.includes('ai')) return 'ai';
+  if (lower.includes('deleted') || lower.includes('removed') || lower.includes('moderation')) return 'moderation';
+  if (lower.includes('group') || lower.includes('member') || lower.includes('joined')) return 'groups';
+  return 'files';
+}
+
+router.get('/logs', async (req, res) => {
+  try {
+    const search = String(req.query.search || '').trim().toLowerCase();
+    const category = String(req.query.category || 'all').toLowerCase();
+    const limit = Math.min(200, Math.max(10, parseInt(req.query.limit || '100', 10)));
+
+    const [activities, aiJobs] = await Promise.all([
+      Activity.find()
+        .populate('userId', 'name email')
+        .populate('groupId', 'name')
+        .sort({ createdAt: -1 })
+        .limit(limit)
+        .lean(),
+      AnalysisJob.find()
+        .populate('requestedBy', 'name email')
+        .populate('fileId', 'originalName')
+        .populate('groupId', 'name')
+        .sort({ updatedAt: -1 })
+        .limit(50)
+        .lean(),
+    ]);
+
+    const activityLogs = activities.map((act) => ({
+      id: `act-${act._id}`,
+      category: classifyLogCategory(act.action),
+      action: act.action || 'activity',
+      details: act.details || '',
+      status: 'success',
+      actorName: act.userId?.name || 'System',
+      actorEmail: act.userId?.email || '',
+      groupName: act.groupId?.name || '—',
+      createdAt: act.createdAt,
+    }));
+
+    const aiLogs = aiJobs.map((job) => ({
+      id: `ai-${job._id}`,
+      category: 'ai',
+      action: `ai_analysis_${job.status}`,
+      details: `${job.fileId?.originalName || 'Document'} — ${job.progressStage || job.status}${job.error ? ` (${job.error})` : ''}`,
+      status: job.status === 'failed' ? 'error' : job.status === 'completed' ? 'success' : 'info',
+      actorName: job.requestedBy?.name || 'Member',
+      actorEmail: job.requestedBy?.email || '',
+      groupName: job.groupId?.name || '—',
+      createdAt: job.updatedAt || job.createdAt,
+    }));
+
+    let combined = [...activityLogs, ...aiLogs].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+
+    if (category !== 'all') {
+      combined = combined.filter((item) => item.category === category);
+    }
+
+    if (search) {
+      combined = combined.filter(
+        (item) =>
+          item.action.toLowerCase().includes(search) ||
+          item.details.toLowerCase().includes(search) ||
+          item.actorName.toLowerCase().includes(search) ||
+          item.actorEmail.toLowerCase().includes(search) ||
+          item.groupName.toLowerCase().includes(search)
+      );
+    }
+
+    res.json({
+      logs: combined.slice(0, limit),
+      total: combined.length,
+    });
+  } catch (error) {
+    console.error('Admin logs error:', error);
+    res.status(500).json({ message: 'Failed to load system logs' });
   }
 });
 

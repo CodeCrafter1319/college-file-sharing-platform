@@ -38,6 +38,7 @@ import {
   AdminGroupItem,
   AdminFileItem,
   AdminStorageTelemetry,
+  AdminLogItem,
 } from "../services/api";
 import { PreviewModal, DeleteModal } from "../components/Modals";
 import { useDebouncedValue, useThrottledCallback } from "../utils/timing";
@@ -47,7 +48,7 @@ interface AdminPageProps {
   onNavigate: (path: string) => void;
 }
 
-type TabType = "metrics" | "users" | "groups" | "files" | "storage";
+type TabType = "metrics" | "users" | "groups" | "files" | "storage" | "logs";
 
 export function AdminPage({ user, onNavigate }: AdminPageProps) {
   const queryClient = useQueryClient();
@@ -67,6 +68,10 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
   const debouncedFileSearch = useDebouncedValue(fileSearch, 300);
   const [fileTypeFilter, setFileTypeFilter] = useState("all");
   const [fileSortOrder, setFileSortOrder] = useState<"newest" | "oldest" | "largest" | "smallest">("newest");
+
+  const [logSearch, setLogSearch] = useState("");
+  const debouncedLogSearch = useDebouncedValue(logSearch, 300);
+  const [logCategory, setLogCategory] = useState<"all" | "files" | "groups" | "ai" | "moderation">("all");
 
   // Interactive Action states
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -140,6 +145,17 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
     enabled: activeTab === "storage" || activeTab === "metrics",
   });
 
+  // 6. Fetch System & Activity Logs
+  const {
+    data: logsData,
+    isLoading: isLoadingLogs,
+    refetch: refetchLogs,
+  } = useQuery({
+    queryKey: ["admin-logs", debouncedLogSearch, logCategory],
+    queryFn: () => api.getAdminLogs({ search: debouncedLogSearch, category: logCategory, limit: 120 }),
+    enabled: activeTab === "logs",
+  });
+
   // Manual refresh all (throttled to 1.5s to protect backend)
   const handleRefreshAll = useThrottledCallback(() => {
     refetchMetrics();
@@ -147,6 +163,7 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
     refetchGroups();
     refetchFiles();
     refetchStorage();
+    refetchLogs();
   }, 1500);
 
   // User Actions
@@ -326,6 +343,15 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
           {metrics && (
             <span className="tab-count-badge orange">{metrics.overview.formattedTotalStorage}</span>
           )}
+        </button>
+
+        <button
+          className={`admin-tab-btn ${activeTab === "logs" ? "active" : ""}`}
+          onClick={() => setActiveTab("logs")}
+        >
+          <Activity size={15} />
+          <span>Logs</span>
+          {logsData && <span className="tab-count-badge">{logsData.total}</span>}
         </button>
       </nav>
 
@@ -1185,6 +1211,99 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
                 </div>
               </>
             ) : null}
+          </div>
+        )}
+
+        {/* ==============================================================
+            TAB 6: SYSTEM & ACTIVITY LOGS
+            ============================================================== */}
+        {activeTab === "logs" && (
+          <div className="admin-tab-content">
+            <div className="admin-toolbar">
+              <div className="admin-search-box">
+                <Search size={16} />
+                <input
+                  type="text"
+                  placeholder="Search logs by action, file, user, or group..."
+                  value={logSearch}
+                  onChange={(e) => setLogSearch(e.target.value)}
+                />
+              </div>
+
+              <div className="admin-filter-group">
+                <select
+                  className="admin-select"
+                  value={logCategory}
+                  onChange={(e) => setLogCategory(e.target.value as any)}
+                >
+                  <option value="all">All Categories</option>
+                  <option value="files">Files</option>
+                  <option value="groups">Groups</option>
+                  <option value="ai">AI Study</option>
+                  <option value="moderation">Moderation</option>
+                </select>
+              </div>
+            </div>
+
+            {isLoadingLogs ? (
+              <div className="admin-loading-card">
+                <div className="spinner" />
+                <span>Loading system logs...</span>
+              </div>
+            ) : !logsData?.logs?.length ? (
+              <div className="admin-empty-card">
+                <Activity size={28} />
+                <h3>No matching logs</h3>
+                <p>No activity or AI logs matched your current filter.</p>
+              </div>
+            ) : (
+              <div className="admin-panel-card">
+                <div className="admin-table-wrap">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>Timestamp</th>
+                        <th>Category</th>
+                        <th>Action</th>
+                        <th>Details</th>
+                        <th>User</th>
+                        <th>Group</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {logsData.logs.map((log: AdminLogItem) => (
+                        <tr key={log.id}>
+                          <td className="text-muted" style={{ whiteSpace: "nowrap" }}>
+                            {new Date(log.createdAt).toLocaleString(undefined, {
+                              month: "short",
+                              day: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </td>
+                          <td>
+                            <span className="admin-role-badge">
+                              {log.category.toUpperCase()}
+                            </span>
+                          </td>
+                          <td>
+                            <strong style={{ color: log.status === "error" ? "#F87171" : "#FFFFFF" }}>
+                              {log.action.replace(/_/g, " ")}
+                            </strong>
+                          </td>
+                          <td style={{ maxWidth: 360, wordBreak: "break-word" }}>{log.details}</td>
+                          <td>
+                            <div>{log.actorName}</div>
+                            {log.actorEmail && <small className="text-muted">{log.actorEmail}</small>}
+                          </td>
+                          <td>{log.groupName}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </main>
