@@ -25,6 +25,8 @@ import {
   AlertTriangle,
   ChevronDown,
   ChevronUp,
+  Info,
+  Users,
 } from "lucide-react";
 import {
   api,
@@ -90,6 +92,50 @@ function formatFileSize(bytes?: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+type StageState = "pending" | "active" | "done";
+
+function getLoad1Stages(
+  status?: AIAnalysisStatusResponse["status"]
+): Array<{ step: number; label: string; state: StageState }> {
+  if (status === "extracting") {
+    return [
+      { step: 1, label: "Queued", state: "done" },
+      { step: 2, label: "Extracting Text", state: "active" },
+      { step: 3, label: "Generating AI Notes", state: "pending" },
+    ];
+  }
+  if (status === "analyzing") {
+    return [
+      { step: 1, label: "Queued", state: "done" },
+      { step: 2, label: "Extracting Text", state: "done" },
+      { step: 3, label: "Generating AI Notes", state: "active" },
+    ];
+  }
+  return [
+    { step: 1, label: "Queued", state: "active" },
+    { step: 2, label: "Extracting Text", state: "pending" },
+    { step: 3, label: "Generating AI Notes", state: "pending" },
+  ];
+}
+
+function getLoad1StatusText(
+  analysisState: AIAnalysisStatusResponse | null,
+  isTriggering: boolean
+): string {
+  if (isTriggering && !analysisState) return "Checking cached analysis...";
+  if (analysisState?.progressStage) return analysisState.progressStage;
+  switch (analysisState?.status) {
+    case "extracting":
+      return "Downloading & extracting document text...";
+    case "analyzing":
+      return "Generating AI study analysis...";
+    case "queued":
+    case "not_started":
+    default:
+      return "Queued for document analysis...";
+  }
 }
 
 function DocumentTypeBadgeIcon({ label }: { label: string }) {
@@ -227,13 +273,26 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
     initAnalysis(false);
   }, [initAnalysis]);
 
-  // Poll status while queued / extracting / analyzing
+  // Poll status while not_started / queued / extracting / analyzing
   useEffect(() => {
     const status = analysisState?.status;
-    if (status === "queued" || status === "extracting" || status === "analyzing") {
+    let cancelled = false;
+
+    if (pollTimerRef.current) {
+      clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+
+    if (
+      status === "not_started" ||
+      status === "queued" ||
+      status === "extracting" ||
+      status === "analyzing"
+    ) {
       pollTimerRef.current = window.setInterval(async () => {
         try {
           const next = await api.getAIAnalysisStatus(fileId);
+          if (cancelled) return;
           setAnalysisState(next);
           if (next.status === "completed" || next.status === "failed") {
             if (pollTimerRef.current) {
@@ -246,7 +305,9 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
         }
       }, 2200);
     }
+
     return () => {
+      cancelled = true;
       if (pollTimerRef.current) {
         clearInterval(pollTimerRef.current);
         pollTimerRef.current = null;
@@ -480,9 +541,40 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
   const [fileTypeLabel] = fileType(fileMeta?.mimeType || "", fileMeta?.originalName || "");
   const formattedSize = formatFileSize(fileMeta?.fileSize);
   const totalPages = analysisState?.totalPages || 0;
+  const isPresentation = fileTypeLabel === "PPT";
+  const unitSingular = isPresentation ? "slide" : "page";
+  const unitLowerPlural = isPresentation ? "slides" : "pages";
+  const unitTitlePlural = isPresentation ? "Slides" : "Pages";
+
   const metaParts: string[] = [];
   if (formattedSize) metaParts.push(formattedSize);
-  if (totalPages > 0) metaParts.push(`${totalPages} ${totalPages === 1 ? "page" : "pages"}`);
+  if (totalPages > 0) metaParts.push(`${totalPages} ${totalPages === 1 ? unitSingular : unitLowerPlural}`);
+
+  const load1Stages = getLoad1Stages(analysisState?.status);
+  const load1MetaCells: Array<{ key: string; icon: React.ReactNode; value: string; label: string; muted?: boolean }> = [];
+  if (formattedSize) {
+    load1MetaCells.push({
+      key: "size",
+      icon: <FileText size={16} />,
+      value: formattedSize,
+      label: "File Size",
+    });
+  }
+  load1MetaCells.push({
+    key: "pages",
+    icon: <Layers size={16} />,
+    value: totalPages > 0 ? String(totalPages) : "Pending",
+    label: totalPages === 1 ? (isPresentation ? "Slide" : "Page") : unitTitlePlural,
+    muted: totalPages <= 0,
+  });
+  if (fileMeta?.groupName) {
+    load1MetaCells.push({
+      key: "group",
+      icon: <Users size={16} />,
+      value: fileMeta.groupName,
+      label: "Group",
+    });
+  }
 
   return (
     <div className="ai-study-root">
@@ -513,7 +605,11 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
             </span>
           )}
 
-          <button className="ai-new-chat-btn" onClick={handleNewChat} disabled={!isReady}>
+          <button
+            className="ai-new-chat-btn"
+            onClick={handleNewChat}
+            disabled={Boolean(initialError)}
+          >
             <MessageSquarePlus size={15} />
             <span>New Chat</span>
           </button>
@@ -628,36 +724,70 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
             </div>
           ) : isTriggering ||
             !analysisState ||
+            analysisState.status === "not_started" ||
             analysisState.status === "queued" ||
             analysisState.status === "extracting" ||
             analysisState.status === "analyzing" ? (
-            <div className="ai-state-wrapper">
-              <div className="ai-state-card loading">
-                <div className="ai-spinner-ring" />
-                <h2>Preparing Document Study Guide</h2>
-                <p className="ai-stage-text">
-                  {analysisState?.progressStage || "Checking cached analysis..."}
-                </p>
-                <div className="ai-progress-steps">
-                  <span className={analysisState?.status === "queued" ? "active" : "done"}>1. Queued</span>
-                  <span
-                    className={
-                      analysisState?.status === "extracting"
-                        ? "active"
-                        : analysisState?.status === "analyzing"
-                          ? "done"
-                          : ""
-                    }
-                  >
-                    2. Extracting Text
-                  </span>
-                  <span className={analysisState?.status === "analyzing" ? "active" : ""}>
-                    3. Generating AI Notes
+            <div className="ai-load1-wrapper">
+              <div className="ai-load1-container">
+                <div className="ai-load1-ring-wrap" role="status" aria-live="polite">
+                  <div className="ai-load1-ring" aria-hidden="true" />
+                  <FileText size={26} className="ai-load1-center-icon" aria-hidden="true" />
+                </div>
+
+                <h2 className="ai-load1-heading">Preparing Document Study Guide</h2>
+                <p className="ai-load1-status">{getLoad1StatusText(analysisState, isTriggering)}</p>
+
+                <div className="ai-load1-stepper" aria-label="Document analysis progress stages">
+                  {load1Stages.map((stage, idx) => (
+                    <React.Fragment key={stage.step}>
+                      <div className={`ai-load1-step ${stage.state}`}>
+                        <div className={`ai-load1-node ${stage.state}`}>
+                          {stage.state === "done" ? (
+                            <Check size={14} strokeWidth={2.75} />
+                          ) : (
+                            <span>{stage.step}</span>
+                          )}
+                        </div>
+                        <span className={`ai-load1-label ${stage.state}`}>{stage.label}</span>
+                      </div>
+                      {idx < load1Stages.length - 1 && (
+                        <div
+                          className={`ai-load1-connector ${stage.state === "done" ? "done" : ""}`}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </React.Fragment>
+                  ))}
+                </div>
+
+                <div className="ai-load1-info-banner">
+                  <Info size={16} className="ai-load1-info-icon" aria-hidden="true" />
+                  <span>
+                    This analysis is generated once per file version and shared with your group.
                   </span>
                 </div>
-                <p className="ai-sub-note">
-                  This analysis is generated once per file version and shared with your group.
-                </p>
+
+                {load1MetaCells.length > 0 && (
+                  <div className="ai-load1-meta-bar">
+                    {load1MetaCells.map((cell) => (
+                      <div key={cell.key} className="ai-load1-meta-cell">
+                        <span className="ai-load1-meta-icon" aria-hidden="true">
+                          {cell.icon}
+                        </span>
+                        <div className="ai-load1-meta-text">
+                          <span
+                            className={`ai-load1-meta-value ${cell.muted ? "muted" : ""}`}
+                            title={cell.value}
+                          >
+                            {cell.value}
+                          </span>
+                          <span className="ai-load1-meta-label">{cell.label}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           ) : analysisState.status === "failed" ? (
