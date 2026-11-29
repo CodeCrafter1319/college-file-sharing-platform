@@ -1219,8 +1219,8 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
             ============================================================== */}
         {activeTab === "logs" && (
           <div className="admin-tab-content">
-            <div className="admin-toolbar">
-              <div className="admin-search-box">
+            <div className="admin-logs-toolbar">
+              <div className="admin-logs-search">
                 <Search size={16} />
                 <input
                   type="text"
@@ -1230,9 +1230,9 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
                 />
               </div>
 
-              <div className="admin-filter-group">
+              <div className="admin-logs-filters">
                 <select
-                  className="admin-select"
+                  className="admin-logs-select"
                   value={logCategory}
                   onChange={(e) => setLogCategory(e.target.value as any)}
                 >
@@ -1257,9 +1257,9 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
                 <p>No activity or AI logs matched your current filter.</p>
               </div>
             ) : (
-              <div className="admin-panel-card">
-                <div className="admin-table-wrap">
-                  <table className="admin-table">
+              <div className="admin-logs-card">
+                <div className="admin-logs-table-wrap">
+                  <table className="admin-logs-table">
                     <thead>
                       <tr>
                         <th>Timestamp</th>
@@ -1273,7 +1273,7 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
                     <tbody>
                       {logsData.logs.map((log: AdminLogItem) => (
                         <tr key={log.id}>
-                          <td className="text-muted" style={{ whiteSpace: "nowrap" }}>
+                          <td className="admin-log-time">
                             {new Date(log.createdAt).toLocaleString(undefined, {
                               month: "short",
                               day: "numeric",
@@ -1282,21 +1282,21 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
                             })}
                           </td>
                           <td>
-                            <span className="admin-role-badge">
+                            <span className={`admin-log-badge cat-${log.category}`}>
                               {log.category.toUpperCase()}
                             </span>
                           </td>
-                          <td>
-                            <strong style={{ color: log.status === "error" ? "#F87171" : "#FFFFFF" }}>
+                          <td className="admin-log-action">
+                            <span className={log.status === "error" ? "is-error" : ""}>
                               {log.action.replace(/_/g, " ")}
-                            </strong>
+                            </span>
                           </td>
-                          <td style={{ maxWidth: 360, wordBreak: "break-word" }}>{log.details}</td>
-                          <td>
-                            <div>{log.actorName}</div>
-                            {log.actorEmail && <small className="text-muted">{log.actorEmail}</small>}
+                          <td className="admin-log-details">{log.details}</td>
+                          <td className="admin-log-user">
+                            <strong>{log.actorName}</strong>
+                            {log.actorEmail && <small>{log.actorEmail}</small>}
                           </td>
-                          <td>{log.groupName}</td>
+                          <td className="admin-log-group">{log.groupName}</td>
                         </tr>
                       ))}
                     </tbody>
