@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Upload, Folder, CloudUpload, X, FileText, Loader2, Trash2, Bell, Users, RotateCcw, Plus } from "lucide-react";
+import { Upload, Folder, CloudUpload, X, FileText, Loader2, Trash2, Bell, Users, RotateCcw, Plus, AlertCircle } from "lucide-react";
 import { Icon, Avatar } from "./Icons";
 import { Group, FileItem, User, ActivityItem, api } from "../services/api";
 import { generateClientThumbnail } from "../utils/clientThumbnail";
@@ -158,12 +158,27 @@ export function JoinGroupModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    if (!isOpen) {
+      setError("");
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !loading) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, loading, onClose]);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     if (!code.trim()) {
-      setError("Please enter the invite code");
+      setError("Please enter the invite code.");
       return;
     }
     setLoading(true);
@@ -173,56 +188,94 @@ export function JoinGroupModal({
       setCode("");
       onClose();
     } catch (err: any) {
-      setError(err.message || "Failed to join group");
+      const rawMessage = typeof err?.message === "string" ? err.message.trim() : "";
+      if (/invalid invite code/i.test(rawMessage)) {
+        setError("Invalid invite code. Please check and try again.");
+      } else {
+        setError(rawMessage || "Failed to join group. Please try again.");
+      }
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div className="modal-title-wrap">
-            <div className="modal-icon-badge sky">
-              <Icon name="users" size={18} />
+    <div className="modal-overlay" onClick={loading ? undefined : onClose}>
+      <div
+        className="modal-card join-group-modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="join-group-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="join-group-modal-header">
+          <div className="join-group-modal-header-left">
+            <div className="join-group-modal-icon-box" aria-hidden="true">
+              <Users size={22} strokeWidth={2} color="#FFFFFF" />
             </div>
-            <div>
-              <h3>Join a Group</h3>
-              <p>Enter the permanent invite code shared with you</p>
-            </div>
+            <span className="join-group-modal-vsep" aria-hidden="true" />
+            <h3 id="join-group-modal-title">Join a Group</h3>
           </div>
-          <button className="modal-close-btn" onClick={onClose}>
-            <Icon name="x" size={16} />
+          <button
+            type="button"
+            className="join-group-modal-close-btn"
+            onClick={onClose}
+            disabled={loading}
+            aria-label="Close join group modal"
+          >
+            <X size={20} />
           </button>
         </div>
 
-        {error && <div className="modal-error-banner">{error}</div>}
-
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label>Group Invite Code</label>
+        <form onSubmit={handleSubmit} className="join-group-modal-form" noValidate>
+          <div className="join-group-modal-field">
+            <label htmlFor="join-group-code-input">Group Invite Code</label>
             <input
+              id="join-group-code-input"
               type="text"
-              required
+              className={`join-group-modal-input${error ? " is-error" : ""}`}
               value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="e.g., CS5X8K2P"
+              onChange={(e) => {
+                setCode(e.target.value.toUpperCase());
+                if (error) setError("");
+              }}
+              placeholder="e.g., C5SX8K2P"
               maxLength={12}
-              style={{ letterSpacing: "2px", fontWeight: 700, textTransform: "uppercase" }}
+              disabled={loading}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? "join-group-code-error" : undefined}
               autoFocus
             />
-            <small style={{ color: "#6b7280", marginTop: 4, display: "block" }}>
-              Invite codes are typically 8 characters long and not case-sensitive.
-            </small>
+            {error && (
+              <div id="join-group-code-error" className="join-group-modal-error" role="alert">
+                <AlertCircle size={15} strokeWidth={2.2} aria-hidden="true" />
+                <span>{error}</span>
+              </div>
+            )}
           </div>
 
-          <div className="modal-footer">
-            <button type="button" className="btn-secondary" onClick={onClose} disabled={loading}>
+          <div className="join-group-modal-footer">
+            <button
+              type="button"
+              className="join-group-modal-btn-cancel"
+              onClick={onClose}
+              disabled={loading}
+            >
               Cancel
             </button>
-            <button type="submit" className="btn-primary" disabled={loading || !code.trim()}>
-              {loading ? "Joining..." : "Join Group"}
+            <button
+              type="submit"
+              className="join-group-modal-btn-submit"
+              disabled={loading || !code.trim()}
+            >
+              {loading ? (
+                <span className="join-group-modal-btn-loading">
+                  <Loader2 size={16} className="fs-toast-spin" />
+                  <span>Joining...</span>
+                </span>
+              ) : (
+                <span>Join Group</span>
+              )}
             </button>
           </div>
         </form>
