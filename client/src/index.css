@@ -1481,6 +1481,22 @@ button {
   background: var(--bg-hover);
   color: #FF7A1A;
 }
+.card-context-item.download-item {
+  border: 1px solid transparent;
+  padding: 6px 9px;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.card-context-item.download-item svg {
+  transition: color 0.18s ease;
+}
+.card-context-item.download-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #FFFFFF;
+}
+.card-context-item.download-item:hover svg {
+  color: #FF8500;
+}
 .card-context-item.danger {
   color: var(--danger);
 }
@@ -7077,6 +7093,21 @@ button {
 }
 .list-action-btn.ai-accent:hover svg {
   color: #FF7A1A;
+}
+.list-action-btn.download-item {
+  border: 1px solid transparent;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.list-action-btn.download-item svg {
+  transition: color 0.18s ease;
+}
+.list-action-btn.download-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #FFFFFF;
+}
+.list-action-btn.download-item:hover svg {
+  color: #FF8500;
 }
 
 .ai-study-root {

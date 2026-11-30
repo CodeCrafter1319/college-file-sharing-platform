@@ -520,7 +520,7 @@ export function GroupWorkspace({
                           <a
                             href={downloadUrl}
                             download={file.originalName}
-                            className="card-context-item"
+                            className="card-context-item download-item"
                             onClick={() => {
                               setOpenCardMenuId(null);
                               showToast({
@@ -663,7 +663,7 @@ export function GroupWorkspace({
                     <a
                       href={downloadUrl}
                       download={file.originalName}
-                      className="list-action-btn"
+                      className="list-action-btn download-item"
                       title="Download"
                       onClick={() =>
                         showToast({
