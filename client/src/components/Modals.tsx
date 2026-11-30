@@ -160,6 +160,7 @@ export function JoinGroupModal({
 
   useEffect(() => {
     if (!isOpen) {
+      setCode("");
       setError("");
       return;
     }
@@ -241,6 +242,7 @@ export function JoinGroupModal({
               }}
               placeholder="e.g., C5SX8K2P"
               maxLength={12}
+              autoComplete="off"
               disabled={loading}
               aria-invalid={Boolean(error)}
               aria-describedby={error ? "join-group-code-error" : undefined}
