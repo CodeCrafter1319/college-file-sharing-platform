@@ -1481,21 +1481,26 @@ button {
   background: var(--bg-hover);
   color: #FF7A1A;
 }
-.card-context-item.download-item {
+.card-context-item.menu-action-hover {
   border: 1px solid transparent;
   padding: 6px 9px;
   transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
 }
-.card-context-item.download-item svg {
+.card-context-item.menu-action-hover svg {
   transition: color 0.18s ease;
 }
-.card-context-item.download-item:hover {
+.card-context-item.menu-action-hover:hover {
   background: rgba(255, 255, 255, 0.06);
   border-color: rgba(255, 255, 255, 0.12);
   color: #FFFFFF;
 }
-.card-context-item.download-item:hover svg {
+.card-context-item.menu-action-hover:hover svg {
   color: #FF8500;
+}
+.card-context-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.1);
+  margin: 4px 6px;
 }
 .card-context-item.danger {
   color: var(--danger);
@@ -7081,32 +7086,27 @@ button {
   color: #FF7A1A;
 }
 .card-context-item.ai-accent:hover {
-  background: rgba(255, 122, 26, 0.12);
-  color: #ffffff;
-}
-.card-context-item.ai-accent:hover svg {
-  color: #FF7A1A;
-}
-
-.list-action-btn.ai-accent:hover {
-  background: #2A2A2E;
-}
-.list-action-btn.ai-accent:hover svg {
-  color: #FF7A1A;
-}
-.list-action-btn.download-item {
-  border: 1px solid transparent;
-  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
-}
-.list-action-btn.download-item svg {
-  transition: color 0.18s ease;
-}
-.list-action-btn.download-item:hover {
   background: rgba(255, 255, 255, 0.06);
   border-color: rgba(255, 255, 255, 0.12);
   color: #FFFFFF;
 }
-.list-action-btn.download-item:hover svg {
+.card-context-item.ai-accent:hover svg {
+  color: #FF8500;
+}
+
+.list-action-btn.menu-action-hover {
+  border: 1px solid transparent;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.list-action-btn.menu-action-hover svg {
+  transition: color 0.18s ease;
+}
+.list-action-btn.menu-action-hover:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #FFFFFF;
+}
+.list-action-btn.menu-action-hover:hover svg {
   color: #FF8500;
 }
 

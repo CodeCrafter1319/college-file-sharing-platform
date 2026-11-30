@@ -507,7 +507,7 @@ export function GroupWorkspace({
                       {isCardMenuOpen && (
                         <div className="card-context-menu">
                           <button
-                            className="card-context-item"
+                            className="card-context-item menu-action-hover"
                             onClick={() => {
                               setOpenCardMenuId(null);
                               onPreviewFile(file);
@@ -520,7 +520,7 @@ export function GroupWorkspace({
                           <a
                             href={downloadUrl}
                             download={file.originalName}
-                            className="card-context-item download-item"
+                            className="card-context-item menu-action-hover"
                             onClick={() => {
                               setOpenCardMenuId(null);
                               showToast({
@@ -537,7 +537,7 @@ export function GroupWorkspace({
 
                           {isSupportedAIFile(file.originalName) && (
                             <button
-                              className="card-context-item ai-accent"
+                              className="card-context-item ai-accent menu-action-hover"
                               onClick={() => {
                                 setOpenCardMenuId(null);
                                 window.open(`/ai-study/${fileId}`, "_blank", "noopener,noreferrer");
@@ -549,16 +549,19 @@ export function GroupWorkspace({
                           )}
 
                           {(file.canDelete || group.role === "admin") && (
-                            <button
-                              className="card-context-item danger"
-                              onClick={() => {
-                                setOpenCardMenuId(null);
-                                onDeleteFile(file);
-                              }}
-                            >
-                              <Icon name="trash" size={14} />
-                              <span>Delete</span>
-                            </button>
+                            <>
+                              <div className="card-context-divider" role="separator" />
+                              <button
+                                className="card-context-item danger"
+                                onClick={() => {
+                                  setOpenCardMenuId(null);
+                                  onDeleteFile(file);
+                                }}
+                              >
+                                <Icon name="trash" size={14} />
+                                <span>Delete</span>
+                              </button>
+                            </>
                           )}
                         </div>
                       )}
@@ -653,7 +656,7 @@ export function GroupWorkspace({
 
                   <div className="col-actions file-list-actions-col">
                     <button
-                      className="list-action-btn"
+                      className="list-action-btn menu-action-hover"
                       title="Preview"
                       onClick={() => onPreviewFile(file)}
                     >
@@ -663,7 +666,7 @@ export function GroupWorkspace({
                     <a
                       href={downloadUrl}
                       download={file.originalName}
-                      className="list-action-btn download-item"
+                      className="list-action-btn menu-action-hover"
                       title="Download"
                       onClick={() =>
                         showToast({
@@ -679,7 +682,7 @@ export function GroupWorkspace({
 
                     {isSupportedAIFile(file.originalName) && (
                       <button
-                        className="list-action-btn ai-accent"
+                        className="list-action-btn ai-accent menu-action-hover"
                         title="Analyze with AI"
                         onClick={() => window.open(`/ai-study/${fileId}`, "_blank", "noopener,noreferrer")}
                       >
