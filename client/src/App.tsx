@@ -706,7 +706,7 @@ export function AppContent() {
         <DeleteModal
           isOpen={Boolean(fileToDelete)}
           title="Delete File"
-          message={`Are you sure you want to permanently delete "${fileToDelete?.originalName}"? This action cannot be undone.`}
+          message="Do you want to permanently delete this file?"
           confirmLabel="Delete File"
           onConfirm={handleDeleteFileConfirm}
           onClose={() => setFileToDelete(null)}
