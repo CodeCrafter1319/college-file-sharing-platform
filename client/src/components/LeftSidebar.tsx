@@ -132,14 +132,29 @@ export function LeftSidebar({
       <div className="sidebar-bg-waves" aria-hidden="true">
         <svg viewBox="0 0 400 220" preserveAspectRatio="none" fill="none">
           <defs>
-            <linearGradient id="sb-wave-bottom" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#1B1B1F" stopOpacity="0.4" />
+            <linearGradient id="sb-wave-bottom" x1="0.35" y1="0" x2="0.65" y2="1">
+              <stop offset="0%" stopColor="#2A2A30" stopOpacity="0.55" />
+              <stop offset="45%" stopColor="#19191D" stopOpacity="0.38" />
               <stop offset="100%" stopColor="#0F0F0F" stopOpacity="0" />
             </linearGradient>
+            <linearGradient id="sb-wave-rim" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#35353D" stopOpacity="0.4" />
+              <stop offset="50%" stopColor="#383840" stopOpacity="0.32" />
+              <stop offset="100%" stopColor="#222227" stopOpacity="0" />
+            </linearGradient>
+            <filter id="sb-rim-soft" x="-10%" y="-20%" width="120%" height="140%">
+              <feGaussianBlur stdDeviation="3.5" />
+            </filter>
           </defs>
           <path
-            d="M-20,160 C80,95 190,210 340,145 C375,130 395,140 420,150 L420,230 L-20,230 Z"
+            d="M-20,165 C55,112 165,118 265,172 C322,202 372,196 420,182 L420,230 L-20,230 Z"
             fill="url(#sb-wave-bottom)"
+          />
+          <path
+            d="M-20,165 C55,112 165,118 265,172 C322,202 372,196 420,182"
+            stroke="url(#sb-wave-rim)"
+            strokeWidth="5"
+            filter="url(#sb-rim-soft)"
           />
         </svg>
       </div>
