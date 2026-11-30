@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
-import { Sparkles } from "lucide-react";
+import { Sparkles, FileText, Clock } from "lucide-react";
 import { Icon, Avatar } from "./Icons";
 import { useToast } from "./Toast/ToastContext";
 import { Group, FileItem, api } from "../services/api";
@@ -245,6 +245,44 @@ export function GroupWorkspace({
 
   return (
     <section key={groupId} className={`fileshare-workspace-panel ${isGroupInfoOpen ? "drawer-open" : ""}`}>
+      {/* Subtle dark charcoal background waves (behind all content) */}
+      <div className="workspace-bg-waves" aria-hidden="true">
+        <svg
+          className="workspace-bg-waves-svg"
+          viewBox="0 0 1200 800"
+          preserveAspectRatio="none"
+          fill="none"
+        >
+          <defs>
+            <linearGradient id="ws-wave-top" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#1B1B1E" stopOpacity="0.45" />
+              <stop offset="100%" stopColor="#0B0B0B" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id="ws-wave-bottom-a" x1="0.2" y1="0" x2="0.8" y2="1">
+              <stop offset="0%" stopColor="#202024" stopOpacity="0.42" />
+              <stop offset="65%" stopColor="#121214" stopOpacity="0.24" />
+              <stop offset="100%" stopColor="#0B0B0B" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id="ws-wave-bottom-b" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#18181B" stopOpacity="0.5" />
+              <stop offset="100%" stopColor="#0B0B0B" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M420,-40 C580,95 820,120 1240,10 L1240,-40 Z"
+            fill="url(#ws-wave-top)"
+          />
+          <path
+            d="M-60,720 C190,620 420,760 660,620 C880,490 1070,560 1260,495 L1260,840 L-60,840 Z"
+            fill="url(#ws-wave-bottom-a)"
+          />
+          <path
+            d="M180,840 C420,670 670,790 920,675 C1060,610 1160,640 1260,615 L1260,840 Z"
+            fill="url(#ws-wave-bottom-b)"
+          />
+        </svg>
+      </div>
+
       {/* ==============================================================
           A. COMPACT GROUP HEADER (Height: 68px, WhatsApp Web style)
           ============================================================== */}
@@ -594,9 +632,15 @@ export function GroupWorkspace({
 
                     {/* Size and Time */}
                     <div className="file-card-meta-row">
-                      <span>{file.size}</span>
-                      <span>·</span>
-                      <span>{formatCardTime(file.createdAt)}</span>
+                      <span className="file-card-meta-item">
+                        <FileText size={12} aria-hidden="true" />
+                        <span>{file.size}</span>
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="file-card-meta-item">
+                        <Clock size={12} aria-hidden="true" />
+                        <span>{formatCardTime(file.createdAt)}</span>
+                      </span>
                     </div>
                   </div>
                 </div>
