@@ -129,6 +129,20 @@ export function LeftSidebar({
 
   return (
     <aside className="fileshare-left-sidebar">
+      <div className="sidebar-bg-waves" aria-hidden="true">
+        <svg viewBox="0 0 400 220" preserveAspectRatio="none" fill="none">
+          <defs>
+            <linearGradient id="sb-wave-bottom" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#1B1B1F" stopOpacity="0.4" />
+              <stop offset="100%" stopColor="#0F0F0F" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M-20,160 C80,95 190,210 340,145 C375,130 395,140 420,150 L420,230 L-20,230 Z"
+            fill="url(#sb-wave-bottom)"
+          />
+        </svg>
+      </div>
       {/* 1. Header (WhatsApp style) */}
       <div className="sidebar-header">
         <div className="sidebar-brand-box">

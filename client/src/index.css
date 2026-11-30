@@ -190,6 +190,35 @@ button {
    1. THREE-PANEL APP LAYOUT (WhatsApp Web Style)
    ============================================================== */
 .fileshare-app-root {
+  --bg-primary: #0B0B0B;
+  --bg-app: #0B0B0B;
+  --bg-workspace: #0B0B0B;
+  --bg-sidebar: #0F0F0F;
+  --bg-navbar: #0F0F0F;
+  --bg-secondary: #181818;
+  --bg-card: #181818;
+  --bg-tertiary: #212121;
+  --bg-elevated: #282828;
+  --bg-sidebar-hover: #212121;
+  --bg-hover: #212121;
+  --bg-active: #282828;
+  --border-primary: #303030;
+  --border-secondary: #252525;
+  --border: #303030;
+  --color-border: #303030;
+  --color-border-light: #252525;
+  --accent-primary: #E96A10;
+  --accent-hover: #D45B08;
+  --accent-soft: rgba(233, 106, 16, 0.12);
+  --accent-border: rgba(233, 106, 16, 0.35);
+  --primary: #E96A10;
+  --primary-hover: #D45B08;
+  --primary-soft: rgba(233, 106, 16, 0.12);
+  --color-primary: #E96A10;
+  --color-primary-hover: #D45B08;
+  --color-primary-soft: rgba(233, 106, 16, 0.12);
+  --color-primary-border: rgba(233, 106, 16, 0.35);
+
   width: 100vw;
   height: 100vh;
   overflow: hidden;
@@ -209,14 +238,14 @@ button {
   position: relative;
 }
 
-/* Panel 1: Left Sidebar */
+/* Panel 1: Left Sidebar (~376px on desktop matching visual reference) */
 .layout-panel-left {
-  width: 340px;
+  width: 376px;
   min-width: 340px;
-  max-width: 340px;
+  max-width: 380px;
   height: 100%;
   background-color: var(--bg-sidebar);
-  border-right: 1px solid var(--border);
+  border-right: 1px solid var(--border-secondary);
   display: flex;
   flex-direction: column;
   z-index: 10;
@@ -267,40 +296,59 @@ button {
    2. LEFT SIDEBAR COMPONENTS
    ============================================================== */
 .fileshare-left-sidebar {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+  background: #0F0F0F;
+}
+
+.sidebar-bg-waves {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 220px;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+.sidebar-bg-waves svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .sidebar-header {
+  position: relative;
+  z-index: 30;
   height: 64px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-sidebar);
+  padding: 0 18px;
+  border-bottom: 1px solid #252525;
+  background: #0F0F0F;
   flex-shrink: 0;
 }
 
 .sidebar-brand-box {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
 }
 
 .brand-logo-gradient {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 9px;
-  background: #000000;
-  border: 1px solid var(--color-border);
-  color: #FFFFFF;
+  background: #141414;
+  border: 1px solid #303030;
+  color: #F1F1F1;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
 .app-brand-title {
@@ -413,25 +461,27 @@ button {
 
 /* Global Search Bar */
 .sidebar-search-container {
-  padding: 12px 16px 8px;
+  padding: 14px 18px 10px;
   flex-shrink: 0;
   position: relative;
+  z-index: 2;
 }
 
 .sidebar-search-bar {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: var(--bg-workspace);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0 12px;
-  height: 40px;
-  transition: border-color 0.15s ease;
+  background: #181818;
+  border: 1px solid #303030;
+  border-radius: 10px;
+  padding: 0 14px;
+  height: 42px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .sidebar-search-bar:focus-within {
-  border-color: var(--primary);
+  border-color: #E96A10;
+  background: #1B1B1B;
 }
 
 .sidebar-search-bar input {
@@ -461,50 +511,54 @@ button {
 
 /* Action Buttons: Create & Join */
 .sidebar-action-buttons-row {
+  position: relative;
+  z-index: 2;
   display: flex;
   gap: 10px;
-  padding: 4px 16px 12px;
+  padding: 4px 18px 14px;
   flex-shrink: 0;
 }
 
 .btn-create-group {
   flex: 1;
-  height: 36px;
+  height: 40px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  background: var(--accent-primary);
-  color: #0F0F0F;
-  font-size: 13px;
+  gap: 7px;
+  background: #E96A10;
+  color: #0B0B0B;
+  font-size: 13.5px;
   font-weight: 700;
   padding: 0 12px;
-  border-radius: 6px;
+  border-radius: 10px;
+  white-space: nowrap;
   transition: background 0.15s ease;
 }
 .btn-create-group:hover {
-  background: var(--accent-hover);
+  background: #D45B08;
 }
 
 .btn-join-group {
   flex: 1;
-  height: 36px;
+  height: 40px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-primary);
-  color: var(--text-primary);
-  font-size: 13px;
+  gap: 7px;
+  background: #181818;
+  border: 1px solid #303030;
+  color: #F1F1F1;
+  font-size: 13.5px;
   font-weight: 600;
   padding: 0 12px;
-  border-radius: 6px;
-  transition: all 0.15s ease;
+  border-radius: 10px;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 .btn-join-group:hover {
-  background: var(--bg-sidebar-hover);
-  border-color: #404040;
+  background: #212121;
+  border-color: #3E3E3E;
 }
 
 /* Global Search Results Overlay */
@@ -564,20 +618,24 @@ button {
 
 /* Groups List Header */
 .sidebar-groups-header {
-  padding: 8px 16px 6px;
-  font-size: 12px;
+  position: relative;
+  z-index: 1;
+  padding: 10px 18px 8px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--text-secondary);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.6px;
   flex-shrink: 0;
 }
 
 /* Scrollable Group List */
 .sidebar-groups-list {
+  position: relative;
+  z-index: 1;
   flex: 1;
   overflow-y: auto;
-  padding: 4px 8px 16px;
+  padding: 4px 12px 16px;
 }
 
 .sidebar-no-groups {
@@ -610,23 +668,23 @@ button {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 10px;
-  border-radius: 6px;
+  padding: 11px 13px;
+  border-radius: 10px;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  margin-bottom: 2px;
+  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
+  margin-bottom: 4px;
   border: 1px solid transparent;
   animation: sidebarItemFade 0.25s cubic-bezier(0.16, 1, 0.3, 1) backwards;
   animation-delay: calc(var(--item-index, 0) * 30ms);
 }
 .sidebar-group-item:hover {
-  background: var(--bg-sidebar-hover);
-  border-color: #2b2b2b;
+  background: #151515;
+  border-color: #252525;
 }
 .sidebar-group-item.selected {
-  background: #202023;
-  border: 1px solid #36363a;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  background: #181818;
+  border: 1px solid #303030;
+  box-shadow: none;
 }
 
 @keyframes sidebarItemFade {
@@ -641,30 +699,27 @@ button {
 }
 
 .group-item-avatar {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 8px;
-  background: #000000 !important;
-  border: 1px solid #2B2B2B;
-  color: #FFFFFF !important;
+  background: #141414 !important;
+  border: 1px solid #2A2A2A;
+  color: #F1F1F1 !important;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .sidebar-group-item:hover .group-item-avatar {
-  transform: scale(1.05);
-  border-color: #3D3D3D;
+  border-color: #383838;
 }
 
 .sidebar-group-item.selected .group-item-avatar {
-  background: #000000 !important;
-  border-color: #444444;
-  color: #FFFFFF !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  background: #141414 !important;
+  border-color: #383838;
+  color: #F1F1F1 !important;
 }
 
 .group-item-content {
@@ -732,12 +787,27 @@ button {
    3. CENTER PANEL – GROUP WORKSPACE
    ============================================================== */
 .fileshare-workspace-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-  background-color: var(--bg-workspace);
+  background-color: #0B0B0B;
   animation: workspaceGroupEnter 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.workspace-bg-waves {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.workspace-bg-waves-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 @keyframes workspaceGroupEnter {
@@ -785,15 +855,17 @@ button {
   line-height: 1.5;
 }
 
-/* A. Compact Group Header (Height: 68px) */
+/* A. Compact Group Header (Height: 64px aligned with sidebar header) */
 .workspace-compact-header {
-  height: 60px;
+  position: relative;
+  z-index: 2;
+  height: 64px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 20px;
-  border-bottom: 1px solid var(--border-primary);
-  background: var(--bg-sidebar);
+  padding: 0 24px;
+  border-bottom: 1px solid #252525;
+  background: rgba(15, 15, 15, 0.88);
   flex-shrink: 0;
 }
 
@@ -822,17 +894,16 @@ button {
 }
 
 .group-header-avatar {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 8px;
-  background: #000000 !important;
-  border: 1px solid #2B2B2B;
-  color: #FFFFFF !important;
+  background: #141414 !important;
+  border: 1px solid #303030;
+  color: #F1F1F1 !important;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
 }
 
 .group-header-title-box {
@@ -933,29 +1004,31 @@ button {
    NO tabs above this toolbar)
    ============================================================== */
 .workspace-file-toolbar {
-  height: 48px;
+  position: relative;
+  z-index: 2;
+  min-height: 60px;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 20px;
-  background: var(--bg-primary);
-  border-bottom: 1px solid var(--border-primary);
+  padding: 11px 24px;
+  background: rgba(15, 15, 15, 0.72);
+  border-bottom: 1px solid #252525;
   flex-shrink: 0;
 }
 
 /* 1. Search Files Input (LEFTMOST, widest, flex-grow: 1) */
 .toolbar-search-box {
-  flex-grow: 1;
+  flex: 1 1 260px;
   min-width: 200px;
-  max-width: 400px;
-  height: 36px;
+  max-width: 440px;
+  height: 38px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-primary);
-  border-radius: 6px;
-  padding: 0 12px;
+  gap: 10px;
+  background: #181818;
+  border: 1px solid #303030;
+  border-radius: 9px;
+  padding: 0 14px;
   transition: border-color 0.15s ease;
 }
 .toolbar-search-box:focus-within {
@@ -1004,17 +1077,17 @@ button {
 }
 .toolbar-select-wrap select {
   width: 100%;
-  height: 36px;
+  height: 38px;
   appearance: none;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-primary);
-  border-radius: 6px;
-  color: var(--text-primary);
+  background: #181818;
+  border: 1px solid #303030;
+  border-radius: 9px;
+  color: #F1F1F1;
   font-size: 13px;
-  padding: 0 28px 0 10px;
+  padding: 0 32px 0 12px;
   cursor: pointer;
   outline: none;
-  transition: border-color 0.15s;
+  transition: border-color 0.15s ease;
 }
 .toolbar-select-wrap select:focus {
   border-color: var(--accent-primary);
@@ -1032,11 +1105,11 @@ button {
 .toolbar-view-toggle {
   display: flex;
   align-items: center;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-primary);
-  border-radius: 6px;
-  padding: 2px;
-  height: 36px;
+  background: #181818;
+  border: 1px solid #303030;
+  border-radius: 9px;
+  padding: 3px;
+  height: 38px;
   flex-shrink: 0;
 }
 .view-toggle-btn {
@@ -1045,29 +1118,29 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
-  color: var(--text-secondary);
-  transition: all 0.15s ease;
+  border-radius: 6px;
+  color: #AAAAAA;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 .view-toggle-btn:hover {
-  color: var(--text-primary);
+  color: #F1F1F1;
 }
 .view-toggle-btn.active {
-  background: var(--bg-active);
-  color: var(--accent-primary);
+  background: #282828;
+  color: #E96A10;
 }
 
 /* 5. Upload Files Button (EXTREME RIGHT, margin-left: auto) */
 .toolbar-btn-upload {
   margin-left: auto;
   flex-shrink: 0;
-  height: 36px;
-  padding: 0 16px;
-  background: var(--accent-primary);
-  color: #0F0F0F;
-  font-size: 13px;
+  height: 38px;
+  padding: 0 18px;
+  background: #E96A10;
+  color: #0B0B0B;
+  font-size: 13.5px;
   font-weight: 700;
-  border-radius: 6px;
+  border-radius: 9px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1075,7 +1148,7 @@ button {
   transition: background 0.15s ease;
 }
 .toolbar-btn-upload:hover {
-  background: var(--accent-hover);
+  background: #D45B08;
 }
 
 /* ==============================================================
@@ -1189,9 +1262,11 @@ button {
    C. FILE DISPLAY AREA (Cards Grid & List View)
    ============================================================== */
 .workspace-files-scroll-area {
+  position: relative;
+  z-index: 1;
   flex: 1;
   overflow-y: auto;
-  padding: 20px;
+  padding: 22px 24px 72px;
 }
 
 .workspace-loading-state,
@@ -1229,14 +1304,14 @@ button {
 /* Grid View */
 .workspace-file-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+  gap: 18px;
 }
 
 .file-grid-card {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-primary);
-  border-radius: 8px;
+  background: #181818;
+  border: 1px solid #303030;
+  border-radius: 12px;
   overflow: hidden;
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease, border-color 0.2s ease;
   display: flex;
@@ -1245,9 +1320,9 @@ button {
   animation-delay: calc(var(--card-index, 0) * 30ms);
 }
 .file-grid-card:hover {
-  border-color: #404040;
+  border-color: #444444;
   transform: translateY(-2px);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
 }
 
 @keyframes cardEntrance {
@@ -1262,14 +1337,16 @@ button {
 }
 
 .file-card-preview-area {
-  height: 110px;
-  background: var(--bg-tertiary);
+  height: 124px;
+  background: #212121;
+  border-bottom: 1px solid #252525;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   user-select: none;
+  overflow: hidden;
 }
 
 /* Custom File Type Badges */
@@ -1440,26 +1517,28 @@ button {
 .file-card-menu-trigger {
   width: 28px;
   height: 28px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.55);
-  color: var(--text-primary);
+  border-radius: 50%;
+  background: rgba(38, 38, 42, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #F1F1F1;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 .file-card-menu-trigger:hover {
-  background: rgba(0, 0, 0, 0.85);
+  background: #282828;
+  border-color: rgba(255, 255, 255, 0.3);
 }
 
 .card-context-menu {
   position: absolute;
-  top: 32px;
+  top: 34px;
   right: 0;
-  width: 140px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-primary);
-  border-radius: 6px;
+  width: 152px;
+  background: #212121;
+  border: 1px solid #303030;
+  border-radius: 8px;
   box-shadow: var(--shadow-lg);
   z-index: 20;
   padding: 4px;
@@ -1471,15 +1550,15 @@ button {
   gap: 8px;
   padding: 7px 10px;
   font-size: 13px;
-  color: var(--text-primary);
+  color: #F1F1F1;
   text-decoration: none;
-  border-radius: 4px;
+  border-radius: 6px;
   background: transparent;
-  transition: background 0.15s;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 .card-context-item:hover {
-  background: var(--bg-hover);
-  color: #FF7A1A;
+  background: #2B2B2B;
+  color: #F1F1F1;
 }
 .card-context-item.menu-action-hover {
   border: 1px solid transparent;
@@ -1506,28 +1585,28 @@ button {
   color: var(--danger);
 }
 .card-context-item.danger:hover {
-  background: var(--bg-hover);
-  color: #FF7A1A;
+  background: rgba(239, 68, 68, 0.12);
+  color: #F87171;
 }
 
 /* File Card Bottom Details */
 .file-card-details {
-  padding: 10px 12px;
+  padding: 13px 14px 14px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 7px;
 }
 .file-card-filename {
   font-size: 13.5px;
-  font-weight: 500;
-  color: var(--text-primary);
+  font-weight: 600;
+  color: #F1F1F1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: pointer;
 }
 .file-card-filename:hover {
-  color: var(--accent-primary);
+  color: #E96A10;
 }
 .file-card-uploader-row {
   display: flex;
@@ -1536,7 +1615,7 @@ button {
 }
 .file-card-uploader-name {
   font-size: 12px;
-  color: var(--text-secondary);
+  color: #AAAAAA;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1545,8 +1624,14 @@ button {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
-  color: var(--text-muted);
+  font-size: 11.5px;
+  color: #777777;
+}
+.file-card-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
 }
 
 /* List View */
@@ -2761,11 +2846,30 @@ button {
 /* ==============================================================
    6. RESPONSIVE DESIGN BREAKPOINTS
    ============================================================== */
+@media (max-width: 1280px) {
+  .layout-panel-left {
+    width: 320px;
+    min-width: 300px;
+    max-width: 340px;
+  }
+}
+
 @media (max-width: 1200px) {
   .layout-panel-left {
     width: 280px;
     min-width: 280px;
     max-width: 280px;
+  }
+  .sidebar-action-buttons-row {
+    gap: 8px;
+    padding: 4px 14px 12px;
+  }
+  .btn-create-group,
+  .btn-join-group {
+    height: 38px;
+    padding: 0 8px;
+    font-size: 12.5px;
+    gap: 5px;
   }
   .layout-panel-right {
     width: 320px;
