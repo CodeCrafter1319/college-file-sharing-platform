@@ -254,30 +254,74 @@ export function GroupWorkspace({
           fill="none"
         >
           <defs>
-            <linearGradient id="ws-wave-top" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#1B1B1E" stopOpacity="0.45" />
+            {/* Top-right smooth satin fold */}
+            <linearGradient id="ws-wave-top" x1="0.5" y1="1" x2="0.5" y2="0">
+              <stop offset="0%" stopColor="#323239" stopOpacity="0.58" />
+              <stop offset="32%" stopColor="#202025" stopOpacity="0.48" />
+              <stop offset="75%" stopColor="#131316" stopOpacity="0.28" />
               <stop offset="100%" stopColor="#0B0B0B" stopOpacity="0" />
             </linearGradient>
-            <linearGradient id="ws-wave-bottom-a" x1="0.2" y1="0" x2="0.8" y2="1">
-              <stop offset="0%" stopColor="#202024" stopOpacity="0.42" />
-              <stop offset="65%" stopColor="#121214" stopOpacity="0.24" />
+            <linearGradient id="ws-wave-top-rim" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#3E3E47" stopOpacity="0" />
+              <stop offset="35%" stopColor="#42424C" stopOpacity="0.45" />
+              <stop offset="75%" stopColor="#35353D" stopOpacity="0.32" />
+              <stop offset="100%" stopColor="#2A2A30" stopOpacity="0" />
+            </linearGradient>
+
+            {/* Primary sweeping bottom S-curve satin wave */}
+            <linearGradient id="ws-wave-bottom-a" x1="0.55" y1="0" x2="0.45" y2="1">
+              <stop offset="0%" stopColor="#3A3A43" stopOpacity="0.74" />
+              <stop offset="18%" stopColor="#2A2A31" stopOpacity="0.62" />
+              <stop offset="52%" stopColor="#17171B" stopOpacity="0.42" />
               <stop offset="100%" stopColor="#0B0B0B" stopOpacity="0" />
             </linearGradient>
-            <linearGradient id="ws-wave-bottom-b" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#18181B" stopOpacity="0.5" />
-              <stop offset="100%" stopColor="#0B0B0B" stopOpacity="0" />
+            <linearGradient id="ws-wave-bottom-rim" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#3C3C45" stopOpacity="0.1" />
+              <stop offset="30%" stopColor="#45454F" stopOpacity="0.32" />
+              <stop offset="68%" stopColor="#52525E" stopOpacity="0.52" />
+              <stop offset="90%" stopColor="#3C3C45" stopOpacity="0.34" />
+              <stop offset="100%" stopColor="#2B2B32" stopOpacity="0.12" />
             </linearGradient>
+
+            {/* Secondary deeper overlapping lower wave */}
+            <linearGradient id="ws-wave-bottom-b" x1="0.5" y1="0" x2="0.5" y2="1">
+              <stop offset="0%" stopColor="#27272D" stopOpacity="0.58" />
+              <stop offset="38%" stopColor="#16161A" stopOpacity="0.46" />
+              <stop offset="100%" stopColor="#0B0B0B" stopOpacity="0.15" />
+            </linearGradient>
+
+            <filter id="ws-rim-soft" x="-10%" y="-20%" width="120%" height="140%">
+              <feGaussianBlur stdDeviation="4" />
+            </filter>
           </defs>
+
+          {/* Top-right soft downward curve */}
           <path
-            d="M420,-40 C580,95 820,120 1240,10 L1240,-40 Z"
+            d="M520,-10 C615,82 785,96 995,48 C1085,28 1165,8 1235,-10 Z"
             fill="url(#ws-wave-top)"
           />
           <path
-            d="M-60,720 C190,620 420,760 660,620 C880,490 1070,560 1260,495 L1260,840 L-60,840 Z"
+            d="M520,-10 C615,82 785,96 995,48 C1085,28 1165,8 1235,-10"
+            stroke="url(#ws-wave-top-rim)"
+            strokeWidth="6"
+            filter="url(#ws-rim-soft)"
+          />
+
+          {/* Bottom main sweeping crest */}
+          <path
+            d="M-30,732 C145,768 355,698 545,622 C715,554 875,546 1045,594 C1125,616 1185,620 1235,612 L1235,830 L-30,830 Z"
             fill="url(#ws-wave-bottom-a)"
           />
           <path
-            d="M180,840 C420,670 670,790 920,675 C1060,610 1160,640 1260,615 L1260,840 Z"
+            d="M-30,732 C145,768 355,698 545,622 C715,554 875,546 1045,594 C1125,616 1185,620 1235,612"
+            stroke="url(#ws-wave-bottom-rim)"
+            strokeWidth="7"
+            filter="url(#ws-rim-soft)"
+          />
+
+          {/* Secondary lower overlapping fold */}
+          <path
+            d="M-30,775 C165,718 395,778 625,708 C835,644 1035,696 1235,660 L1235,830 L-30,830 Z"
             fill="url(#ws-wave-bottom-b)"
           />
         </svg>
