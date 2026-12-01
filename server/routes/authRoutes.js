@@ -523,6 +523,8 @@ router.put('/profile', requireAuth, async (req, res) => {
         role: user.role,
         isVerified: user.isVerified,
         isActive: user.isActive !== false,
+        googleLinked: Boolean(user.googleId),
+        authProvider: user.authProvider || 'local',
         notificationPreferences: user.notificationPreferences || {
           newFileUploaded: true,
           groupAnnouncements: true,
