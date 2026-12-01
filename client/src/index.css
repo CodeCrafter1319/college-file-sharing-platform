@@ -874,7 +874,7 @@ button {
 /* A. Compact Group Header (Height: 64px aligned with sidebar header) */
 .workspace-compact-header {
   position: relative;
-  z-index: 2;
+  z-index: 20;
   height: 64px;
   display: flex;
   align-items: center;
