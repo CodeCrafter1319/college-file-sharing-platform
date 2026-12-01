@@ -472,7 +472,7 @@ export function GroupWorkspace({
               return (
                 <div
                   key={fileId}
-                  className="file-grid-card"
+                  className={`file-grid-card${isCardMenuOpen ? " menu-open" : ""}`}
                   style={{ "--card-index": Math.min(index, 12) } as React.CSSProperties}
                 >
                   {/* Card Top / Thumbnail Area */}
@@ -488,84 +488,84 @@ export function GroupWorkspace({
                       bg={bg}
                       color={color}
                     />
+                  </div>
 
-                    {/* Card 3-dot dropdown menu */}
-                    <div
-                      className="file-card-menu-wrap"
-                      onClick={(e) => e.stopPropagation()}
+                  {/* Card 3-dot dropdown menu */}
+                  <div
+                    className="file-card-menu-wrap"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      className="file-card-menu-trigger"
+                      onClick={() =>
+                        setOpenCardMenuId((current) => (current === fileId ? null : fileId))
+                      }
+                      title="Actions"
                     >
-                      <button
-                        className="file-card-menu-trigger"
-                        onClick={() =>
-                          setOpenCardMenuId((current) => (current === fileId ? null : fileId))
-                        }
-                        title="Actions"
-                      >
-                        <Icon name="more" size={15} />
-                      </button>
+                      <Icon name="more" size={15} />
+                    </button>
 
-                      {isCardMenuOpen && (
-                        <div className="card-context-menu">
+                    {isCardMenuOpen && (
+                      <div className="card-context-menu">
+                        <button
+                          className="card-context-item menu-action-hover"
+                          onClick={() => {
+                            setOpenCardMenuId(null);
+                            onPreviewFile(file);
+                          }}
+                        >
+                          <Icon name="eye" size={14} />
+                          <span>Preview</span>
+                        </button>
+
+                        <a
+                          href={downloadUrl}
+                          download={file.originalName}
+                          className="card-context-item menu-action-hover"
+                          onClick={() => {
+                            setOpenCardMenuId(null);
+                            showToast({
+                              type: "info",
+                              title: "Downloading file",
+                              message: file.originalName,
+                              duration: 2500,
+                            });
+                          }}
+                        >
+                          <Icon name="download" size={14} />
+                          <span>Download</span>
+                        </a>
+
+                        {isSupportedAIFile(file.originalName) && (
                           <button
-                            className="card-context-item menu-action-hover"
+                            className="card-context-item ai-accent menu-action-hover"
                             onClick={() => {
                               setOpenCardMenuId(null);
-                              onPreviewFile(file);
+                              window.open(`/ai-study/${fileId}`, "_blank", "noopener,noreferrer");
                             }}
                           >
-                            <Icon name="eye" size={14} />
-                            <span>Preview</span>
+                            <Sparkles size={14} />
+                            <span>Analyze with AI</span>
                           </button>
+                        )}
 
-                          <a
-                            href={downloadUrl}
-                            download={file.originalName}
-                            className="card-context-item menu-action-hover"
-                            onClick={() => {
-                              setOpenCardMenuId(null);
-                              showToast({
-                                type: "info",
-                                title: "Downloading file",
-                                message: file.originalName,
-                                duration: 2500,
-                              });
-                            }}
-                          >
-                            <Icon name="download" size={14} />
-                            <span>Download</span>
-                          </a>
-
-                          {isSupportedAIFile(file.originalName) && (
+                        {(file.canDelete || group.role === "admin") && (
+                          <>
+                            <div className="card-context-divider" role="separator" />
                             <button
-                              className="card-context-item ai-accent menu-action-hover"
+                              className="card-context-item danger"
                               onClick={() => {
                                 setOpenCardMenuId(null);
-                                window.open(`/ai-study/${fileId}`, "_blank", "noopener,noreferrer");
+                                onDeleteFile(file);
                               }}
                             >
-                              <Sparkles size={14} />
-                              <span>Analyze with AI</span>
+                              <Icon name="trash" size={14} />
+                              <span>Delete</span>
                             </button>
-                          )}
-
-                          {(file.canDelete || group.role === "admin") && (
-                            <>
-                              <div className="card-context-divider" role="separator" />
-                              <button
-                                className="card-context-item danger"
-                                onClick={() => {
-                                  setOpenCardMenuId(null);
-                                  onDeleteFile(file);
-                                }}
-                              >
-                                <Icon name="trash" size={14} />
-                                <span>Delete</span>
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </div>
+                          </>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Card Bottom / File Details */}

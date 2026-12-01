@@ -1325,15 +1325,19 @@ button {
 }
 
 .file-grid-card {
+  position: relative;
   background: #181818;
   border: 1px solid #303030;
   border-radius: 12px;
-  overflow: hidden;
+  overflow: visible;
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease, border-color 0.2s ease;
   display: flex;
   flex-direction: column;
   animation: cardEntrance 0.28s cubic-bezier(0.16, 1, 0.3, 1) backwards;
   animation-delay: calc(var(--card-index, 0) * 30ms);
+}
+.file-grid-card.menu-open {
+  z-index: 40;
 }
 .file-grid-card:hover {
   border-color: #444444;
@@ -1356,6 +1360,7 @@ button {
   height: 124px;
   background: #212121;
   border-bottom: 1px solid #252525;
+  border-radius: 11px 11px 0 0;
   position: relative;
   display: flex;
   align-items: center;
