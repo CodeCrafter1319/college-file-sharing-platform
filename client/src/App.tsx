@@ -12,6 +12,7 @@ import { AIStudyPage } from "./pages/AIStudyPage";
 import { ToastProvider, useToast } from "./components/Toast/ToastContext";
 
 // Authenticated Application Components
+import WaveBackground from "./components/WaveBackground";
 import { LeftSidebar } from "./components/LeftSidebar";
 import { GroupWorkspace } from "./components/GroupWorkspace";
 import { GroupInfoDrawer } from "./components/GroupInfoDrawer";
@@ -589,6 +590,7 @@ export function AppContent() {
         <PageLoadingBar active={isPageLoading || isFetchingFiles || isReloadingAfterPreview} />
         <div key="workspace-app" className="page-transition-wrap fileshare-app-root">
           <div className="fileshare-three-panel-layout">
+          <WaveBackground />
           {/* PANEL 1: LEFT SIDEBAR (Width: 340px) */}
           <div className={`layout-panel-left ${mobileView === "workspace" ? "mobile-hidden" : ""}`}>
             <LeftSidebar
