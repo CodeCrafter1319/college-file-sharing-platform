@@ -322,12 +322,6 @@ export function LeftSidebar({
                     </span>
                     <span className="group-item-time">{timeFormatted}</span>
                   </div>
-
-                  {group.role === "admin" && (
-                    <div className="group-item-bottom-row">
-                      <span className="group-admin-pill" title="Group Admin">Admin</span>
-                    </div>
-                  )}
                 </div>
               </div>
             );
