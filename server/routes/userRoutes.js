@@ -58,6 +58,8 @@ const formatAccountUser = async (user) => {
     role: user.role,
     isVerified: user.isVerified,
     isActive: user.isActive !== false,
+    googleLinked: Boolean(user.googleId),
+    authProvider: user.authProvider || 'local',
     notificationPreferences: user.notificationPreferences || {
       newFileUploaded: true,
       groupAnnouncements: true,
@@ -100,11 +102,18 @@ router.post('/account/avatar', requireAuth, upload.single('avatar'), async (req,
     if (!user) return res.status(404).json({ message: 'User not found' });
 
     // Compress & resize to 256x256 WebP
-    const webpBuffer = await sharp(req.file.buffer, { limitInputPixels: 25_000_000 })
-      .rotate()
-      .resize(256, 256, { fit: 'cover' })
-      .webp({ quality: 84 })
-      .toBuffer();
+    let webpBuffer;
+    try {
+      webpBuffer = await sharp(req.file.buffer, { limitInputPixels: 25_000_000 })
+        .rotate()
+        .resize(256, 256, { fit: 'cover' })
+        .webp({ quality: 84 })
+        .toBuffer();
+    } catch {
+      return res.status(400).json({
+        message: 'Invalid or corrupted image file. Please select a valid JPG, PNG, WebP, or GIF image.',
+      });
+    }
 
     const newKey = `avatars/${user._id}-${Date.now()}.webp`;
     await uploadThumbnailToR2(webpBuffer, newKey);
@@ -257,6 +266,9 @@ router.put('/account/password', requireAuth, async (req, res) => {
 
     const user = await User.findById(req.user.id).select('+password');
     if (!user) return res.status(404).json({ message: 'User not found' });
+    if (!user.password) {
+      return res.status(400).json({ message: 'No local password is set for this account' });
+    }
 
     const isMatch = await bcrypt.compare(currentPassword, user.password);
     if (!isMatch) {
@@ -324,6 +336,9 @@ router.delete('/account', requireAuth, async (req, res) => {
 
     const user = await User.findById(req.user.id).select('+password');
     if (!user) return res.status(404).json({ message: 'User not found' });
+    if (!user.password) {
+      return res.status(400).json({ message: 'Password confirmation is unavailable for this account.' });
+    }
 
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
