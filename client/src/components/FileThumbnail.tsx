@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { FileItem, api, getAuthToken, getUserInfo } from "../services/api";
 import {
   hasLoadedThumb,
   markLoadedThumb,
   invalidateThumbForFile,
+  writeUserCache,
 } from "../utils/clientCache";
 import {
   fetchAndCacheThumbnailBlob,
@@ -34,6 +36,7 @@ export const FileThumbnail = React.memo(function FileThumbnail({
   priority = false,
   userId,
 }: FileThumbnailProps) {
+  const queryClient = useQueryClient();
   const effectiveUserId = userId ?? getUserInfo()?.id ?? getUserInfo()?._id ?? null;
   const fileId = file.id || file._id;
   const thumbVersion = file.thumbnailVersion || 1;
@@ -51,6 +54,47 @@ export const FileThumbnail = React.memo(function FileThumbnail({
   );
   const [imgError, setImgError] = useState(false);
 
+  const syncFileThumbnailInQueryCache = (nextUrl: string) => {
+    if (!effectiveUserId || !fileId) return;
+    queryClient.setQueriesData<any>(
+      { queryKey: ["group-files", effectiveUserId] },
+      (oldData: any) => {
+        if (!oldData) return oldData;
+        const patchList = (list: FileItem[]) =>
+          list.map((item) =>
+            (item.id || item._id) === fileId
+              ? {
+                  ...item,
+                  thumbnailStatus: "completed" as const,
+                  thumbnailUrl: nextUrl,
+                  thumbnailVersion: thumbVersion,
+                }
+              : item
+          );
+        if (Array.isArray(oldData)) {
+          return patchList(oldData);
+        }
+        if (Array.isArray(oldData.pages)) {
+          const updated = {
+            ...oldData,
+            pages: oldData.pages.map((p: any, idx: number) => {
+              const patchedFiles = Array.isArray(p.files) ? patchList(p.files) : p.files;
+              if (idx === 0 && Array.isArray(patchedFiles)) {
+                const gid = file.groupId?._id || (file.groupId as any);
+                if (gid) {
+                  writeUserCache(effectiveUserId, `group-files:${gid}:all`, patchedFiles);
+                }
+              }
+              return { ...p, files: patchedFiles };
+            }),
+          };
+          return updated;
+        }
+        return oldData;
+      }
+    );
+  };
+
   const setManagedObjectUrl = (blob: Blob) => {
     const nextUrl = URL.createObjectURL(blob);
     if (objectUrlRef.current && objectUrlRef.current !== nextUrl) {
@@ -58,6 +102,7 @@ export const FileThumbnail = React.memo(function FileThumbnail({
     }
     objectUrlRef.current = nextUrl;
     setDisplaySrc(nextUrl);
+    setStatus("completed");
     setImgLoaded(true);
     setImgError(false);
   };
@@ -72,17 +117,21 @@ export const FileThumbnail = React.memo(function FileThumbnail({
     };
   }, []);
 
-  // Sync if parent file prop updates from React Query
+  // Sync if parent file prop updates from React Query (never downgrade a completed/cached state back to pending)
   useEffect(() => {
     if (file.thumbnailUrl) {
       setResolvedUrl(file.thumbnailUrl);
       setStatus("completed");
       setImgError(false);
       retriedRefreshRef.current = false;
-    } else if (file.thumbnailStatus) {
+    } else if (
+      file.thumbnailStatus &&
+      !displaySrc &&
+      status !== "completed"
+    ) {
       setStatus(file.thumbnailStatus);
     }
-  }, [file.thumbnailUrl, file.thumbnailStatus]);
+  }, [file.thumbnailUrl, file.thumbnailStatus, displaySrc, status]);
 
   // Lazy load trigger via IntersectionObserver (200px ahead of viewport) for non-priority thumbnails
   useEffect(() => {
@@ -112,49 +161,57 @@ export const FileThumbnail = React.memo(function FileThumbnail({
     return () => observer.disconnect();
   }, [priority]);
 
-  // Gentle background check ONLY for newly uploaded files currently 'pending'/'processing' when visible
+  // Background poll ONLY when not yet in IndexedDB and still pending/processing
   useEffect(() => {
-    if (!isNearViewport || resolvedUrl) return;
+    if (!isNearViewport || resolvedUrl || displaySrc) return;
     if (status !== "pending" && status !== "processing") return;
 
     let cancelled = false;
     let attempts = 0;
 
-    const timer = setInterval(async () => {
+    const checkOnce = async () => {
       attempts += 1;
-      if (cancelled || attempts > 3) {
-        clearInterval(timer);
-        return;
-      }
+      if (cancelled || attempts > 12) return true;
       try {
         const res = await api.getThumbnailStatus(fileId);
-        if (cancelled) return;
+        if (cancelled) return true;
         if (res.thumbnailUrl) {
           setResolvedUrl(res.thumbnailUrl);
           setStatus("completed");
-          clearInterval(timer);
-        } else if (res.thumbnailStatus === "failed" || res.thumbnailStatus === "not_applicable") {
+          syncFileThumbnailInQueryCache(res.thumbnailUrl);
+          return true;
+        }
+        if (res.thumbnailStatus === "failed" || res.thumbnailStatus === "not_applicable") {
           setStatus(res.thumbnailStatus);
-          clearInterval(timer);
+          return true;
         }
       } catch {
-        clearInterval(timer);
+        return true;
       }
-    }, 3000);
+      return false;
+    };
+
+    const timer = setInterval(async () => {
+      const done = await checkOnce();
+      if (done) clearInterval(timer);
+    }, 1500);
 
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [isNearViewport, resolvedUrl, status, fileId]);
+  }, [isNearViewport, resolvedUrl, displaySrc, status, fileId]);
 
   // 8-Step IndexedDB Thumbnail Loading Sequence:
-  // 1. Check IndexedDB for valid non-expired Blob
-  // 2. If found -> create Object URL and render immediately
-  // 3. If not found -> fetch Blob (presigned R2 with 403 refresh, or authenticated ?raw=true fallback)
-  // 4. Validate image Blob & save to IndexedDB with 24h TTL -> render Object URL
+  // Always check IndexedDB FIRST (even if stale React Query prop still says pending/processing).
   useEffect(() => {
-    if (!isNearViewport || status !== "completed" || !effectiveUserId || !fileId) {
+    if (
+      !isNearViewport ||
+      !effectiveUserId ||
+      !fileId ||
+      status === "not_applicable" ||
+      status === "failed"
+    ) {
       return;
     }
 
@@ -166,10 +223,13 @@ export const FileThumbnail = React.memo(function FileThumbnail({
 
       if (cachedBlob) {
         setManagedObjectUrl(cachedBlob);
+        if (file.thumbnailStatus !== "completed" && resolvedUrl) {
+          syncFileThumbnailInQueryCache(resolvedUrl);
+        }
         return;
       }
 
-      if (!resolvedUrl) return;
+      if (status !== "completed" || !resolvedUrl) return;
 
       const fetchedBlob = await fetchAndCacheThumbnailBlob({
         userId: effectiveUserId,
@@ -180,6 +240,7 @@ export const FileThumbnail = React.memo(function FileThumbnail({
           const refreshed = await api.getThumbnailStatus(fileId);
           if (refreshed.thumbnailUrl) {
             setResolvedUrl(refreshed.thumbnailUrl);
+            syncFileThumbnailInQueryCache(refreshed.thumbnailUrl);
           }
           return refreshed.thumbnailUrl || null;
         },
@@ -191,8 +252,8 @@ export const FileThumbnail = React.memo(function FileThumbnail({
 
       if (fetchedBlob) {
         setManagedObjectUrl(fetchedBlob);
+        syncFileThumbnailInQueryCache(resolvedUrl);
       } else {
-        // Fallback to direct URL if Blob fetch could not complete (e.g. offline HTTP cache)
         setDisplaySrc(resolvedUrl);
       }
     })();

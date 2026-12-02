@@ -322,7 +322,9 @@ export async function clearUserThumbnailCache(userId?: string | null): Promise<v
 
 // In-flight request deduplication keyed by userId:fileId:v{version}
 const inFlightThumbnailFetches = new Map<string, Promise<Blob | null>>();
-let r2DirectCorsBlocked = false;
+let r2DirectCorsBlocked =
+  typeof window !== "undefined" &&
+  window.sessionStorage?.getItem("fs_r2_cors_blocked") === "1";
 
 async function fetchImageBlobFromUrl(url: string, headers?: HeadersInit): Promise<Blob | null> {
   const res = await fetch(url, { headers });
@@ -392,8 +394,13 @@ export async function fetchAndCacheThumbnailBlob(params: {
             // Fall through to raw endpoint fallback
           }
         } else if (err instanceof TypeError) {
-          // Cross-origin R2 CORS not enabled for fetch(); use authenticated backend proxy once
+          // Cross-origin R2 CORS not enabled for fetch(); use authenticated backend proxy
           r2DirectCorsBlocked = true;
+          try {
+            window.sessionStorage?.setItem("fs_r2_cors_blocked", "1");
+          } catch {
+            // Ignore
+          }
         }
       }
     }
