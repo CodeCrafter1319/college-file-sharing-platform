@@ -193,7 +193,7 @@ interface AIStudyPageProps {
 }
 
 export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
-  const { showToast, updateToast } = useToast();
+  const { showToast, updateToast, dismissToast } = useToast();
   const analysisToastIdRef = useRef<string | null>(null);
   const [analysisState, setAnalysisState] = useState<AIAnalysisStatusResponse | null>(null);
   const [initialError, setInitialError] = useState<string | null>(null);
@@ -263,35 +263,58 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
       try {
         const res = await api.startAIAnalysis(fileId, retry);
         setAnalysisState(res);
+        const analysisToastId = `ai-analysis-${fileId}`;
         if (res.status === "queued" || res.status === "extracting" || res.status === "analyzing") {
           analysisToastIdRef.current = showToast({
+            id: analysisToastId,
             type: "loading",
             title: "Analyzing document",
             message: "AI is processing your file.",
             duration: 0,
           });
+        } else if (res.status === "completed") {
+          if (analysisToastIdRef.current) {
+            updateToast(analysisToastIdRef.current, {
+              type: "success",
+              title: "Analysis completed",
+              message: "Your document study guide is ready.",
+            });
+            analysisToastIdRef.current = null;
+          }
         } else if (res.status === "failed") {
-          showToast({
-            type: "error",
+          const failOpts = {
+            type: "error" as const,
             title: "Analysis failed",
             message: res.errorMessage || "Could not analyze this document.",
             action: { label: "Retry", onClick: () => initAnalysis(true) },
-          });
+          };
+          if (analysisToastIdRef.current) {
+            updateToast(analysisToastIdRef.current, failOpts);
+            analysisToastIdRef.current = null;
+          } else {
+            showToast(failOpts);
+          }
         }
       } catch (err) {
         const msg = (err as Error).message || "Failed to load document analysis";
         setInitialError(msg);
         const isQuota = msg.toLowerCase().includes("limit") || msg.toLowerCase().includes("quota");
-        showToast({
-          type: isQuota ? "warning" : "error",
+        const errOpts = {
+          type: (isQuota ? "warning" : "error") as "warning" | "error",
           title: isQuota ? "AI usage limit reached" : "Analysis unavailable",
           message: msg,
-        });
+        };
+        if (analysisToastIdRef.current) {
+          updateToast(analysisToastIdRef.current, errOpts);
+          analysisToastIdRef.current = null;
+        } else {
+          showToast(errOpts);
+        }
       } finally {
         setIsTriggering(false);
       }
     },
-    [fileId, showToast]
+    [fileId, showToast, updateToast]
   );
 
   useEffect(() => {
@@ -373,6 +396,30 @@ export function AIStudyPage({ fileId, onBack }: AIStudyPageProps) {
       }
     };
   }, [analysisState?.status, fileId]);
+
+  // Safety guard: ensure the "Analyzing document" loading toast never lingers once completed/failed or on unmount
+  useEffect(() => {
+    if (analysisState?.status === "completed" && analysisToastIdRef.current) {
+      updateToast(analysisToastIdRef.current, {
+        type: "success",
+        title: "Analysis completed",
+        message: "Your document study guide is ready.",
+      });
+      analysisToastIdRef.current = null;
+    } else if (analysisState?.status === "failed" && analysisToastIdRef.current) {
+      dismissToast(analysisToastIdRef.current);
+      analysisToastIdRef.current = null;
+    }
+  }, [analysisState?.status, updateToast, dismissToast]);
+
+  useEffect(() => {
+    return () => {
+      if (analysisToastIdRef.current) {
+        dismissToast(analysisToastIdRef.current);
+        analysisToastIdRef.current = null;
+      }
+    };
+  }, [fileId, dismissToast]);
 
   // Load user's private conversations for this file
   const loadConversations = useCallback(async () => {

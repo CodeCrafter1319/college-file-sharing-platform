@@ -50,6 +50,8 @@ function nextToastId(): string {
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastRecord[]>([]);
+  const toastsRef = useRef<ToastRecord[]>([]);
+  toastsRef.current = toasts;
   const timersRef = useRef<Map<string, number>>(new Map());
   const exitTimersRef = useRef<Map<string, number>>(new Map());
 
@@ -99,41 +101,43 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           ? options.duration
           : DEFAULT_TOAST_DURATIONS[options.type];
 
-      let resolvedId = options.id || nextToastId();
-      let isDuplicate = false;
+      const current = toastsRef.current;
+
+      if (!options.allowDuplicate) {
+        const existing = current.find(
+          (t) =>
+            !t.isExiting &&
+            ((options.id && t.id === options.id) ||
+              (t.type === options.type &&
+                t.title === options.title &&
+                (t.message || "") === (options.message || "")))
+        );
+        if (existing) {
+          scheduleAutoDismiss(existing.id, duration);
+          return existing.id;
+        }
+      }
+
+      const resolvedId = options.id || nextToastId();
+      const nextRecord: ToastRecord = {
+        ...options,
+        id: resolvedId,
+        duration,
+        createdAt: Date.now(),
+        isExiting: false,
+      };
 
       setToasts((prev) => {
-        if (!options.allowDuplicate) {
-          const existing = prev.find(
-            (t) =>
-              !t.isExiting &&
-              t.type === options.type &&
-              t.title === options.title &&
-              (t.message || "") === (options.message || "")
-          );
-          if (existing) {
-            isDuplicate = true;
-            resolvedId = existing.id;
-            return prev;
-          }
-        }
-
-        const nextRecord: ToastRecord = {
-          ...options,
-          id: resolvedId,
-          duration,
-          createdAt: Date.now(),
-          isExiting: false,
-        };
-
+        const withoutSameId = prev.filter((t) => t.id !== resolvedId);
         // Keep stack compact (max 5 visible toasts)
-        const trimmed = prev.length >= 5 ? prev.slice(prev.length - 4) : prev;
+        const trimmed =
+          withoutSameId.length >= 5
+            ? withoutSameId.slice(withoutSameId.length - 4)
+            : withoutSameId;
         return [...trimmed, nextRecord];
       });
 
-      if (!isDuplicate) {
-        scheduleAutoDismiss(resolvedId, duration);
-      }
+      scheduleAutoDismiss(resolvedId, duration);
       return resolvedId;
     },
     [scheduleAutoDismiss]
