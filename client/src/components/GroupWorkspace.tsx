@@ -19,6 +19,9 @@ interface GroupWorkspaceProps {
   onBackToSidebar?: () => void;
   activeMemberFilter?: { id: string; name: string } | null;
   onClearMemberFilter?: () => void;
+  hasMoreFiles?: boolean;
+  isFetchingMoreFiles?: boolean;
+  onLoadMoreFiles?: () => void;
 }
 
 // Category & badge helper
@@ -84,6 +87,9 @@ export function GroupWorkspace({
   onBackToSidebar,
   activeMemberFilter,
   onClearMemberFilter,
+  hasMoreFiles = false,
+  isFetchingMoreFiles = false,
+  onLoadMoreFiles,
 }: GroupWorkspaceProps) {
   const { showToast } = useToast();
   // Toolbar state
@@ -170,13 +176,16 @@ export function GroupWorkspace({
       (entries) => {
         if (entries[0]?.isIntersecting) {
           setVisibleCount((prev) => prev + 60);
+          if (hasMoreFiles && !isFetchingMoreFiles && onLoadMoreFiles) {
+            onLoadMoreFiles();
+          }
         }
       },
       { rootMargin: "300px 0px" }
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [visibleCount]);
+  }, [visibleCount, hasMoreFiles, isFetchingMoreFiles, onLoadMoreFiles]);
 
   // Close menus on outside click
   useEffect(() => {
@@ -713,14 +722,22 @@ export function GroupWorkspace({
           </div>
         )}
 
-        {processedFiles.length > visibleCount && (
+        {(processedFiles.length > visibleCount || hasMoreFiles) && (
           <div ref={loadMoreRef} className="workspace-load-more-sentinel">
             <button
               type="button"
               className="btn-load-more-files"
-              onClick={() => setVisibleCount((prev) => prev + 60)}
+              disabled={isFetchingMoreFiles}
+              onClick={() => {
+                setVisibleCount((prev) => prev + 60);
+                if (hasMoreFiles && !isFetchingMoreFiles && onLoadMoreFiles) {
+                  onLoadMoreFiles();
+                }
+              }}
             >
-              Showing {visibleCount} of {processedFiles.length} files · Load more
+              {isFetchingMoreFiles
+                ? "Loading more files..."
+                : `Showing ${Math.min(visibleCount, processedFiles.length)} files · Load more`}
             </button>
           </div>
         )}

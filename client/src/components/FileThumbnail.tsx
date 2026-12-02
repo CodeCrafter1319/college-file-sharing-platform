@@ -1,6 +1,19 @@
 import React, { useState, useEffect, useRef } from "react";
-import { FileItem, api, getUserInfo } from "../services/api";
-import { hasLoadedThumb, markLoadedThumb, invalidateThumbForFile } from "../utils/clientCache";
+import { FileItem, api, getAuthToken, getUserInfo } from "../services/api";
+import {
+  hasLoadedThumb,
+  markLoadedThumb,
+  invalidateThumbForFile,
+} from "../utils/clientCache";
+import {
+  fetchAndCacheThumbnailBlob,
+  getCachedThumbnailBlob,
+  getThumbnailCacheStats,
+} from "../utils/thumbnailCache";
+
+if (typeof window !== "undefined") {
+  (window as any).__FS_THUMB_CACHE_STATS__ = getThumbnailCacheStats;
+}
 
 interface FileThumbnailProps {
   file: FileItem;
@@ -22,15 +35,42 @@ export const FileThumbnail = React.memo(function FileThumbnail({
   userId,
 }: FileThumbnailProps) {
   const effectiveUserId = userId ?? getUserInfo()?.id ?? getUserInfo()?._id ?? null;
+  const fileId = file.id || file._id;
+  const thumbVersion = file.thumbnailVersion || 1;
+
   const containerRef = useRef<HTMLDivElement>(null);
+  const objectUrlRef = useRef<string | null>(null);
+  const retriedRefreshRef = useRef(false);
+
   const [isNearViewport, setIsNearViewport] = useState(priority);
   const [resolvedUrl, setResolvedUrl] = useState<string | null>(file.thumbnailUrl || null);
+  const [displaySrc, setDisplaySrc] = useState<string | null>(null);
   const [status, setStatus] = useState(file.thumbnailStatus || "pending");
   const [imgLoaded, setImgLoaded] = useState<boolean>(() =>
     Boolean(file.thumbnailUrl && hasLoadedThumb(effectiveUserId, file.thumbnailUrl))
   );
   const [imgError, setImgError] = useState(false);
-  const retriedRefreshRef = useRef(false);
+
+  const setManagedObjectUrl = (blob: Blob) => {
+    const nextUrl = URL.createObjectURL(blob);
+    if (objectUrlRef.current && objectUrlRef.current !== nextUrl) {
+      URL.revokeObjectURL(objectUrlRef.current);
+    }
+    objectUrlRef.current = nextUrl;
+    setDisplaySrc(nextUrl);
+    setImgLoaded(true);
+    setImgError(false);
+  };
+
+  // Revoke any created Object URL on unmount
+  useEffect(() => {
+    return () => {
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+        objectUrlRef.current = null;
+      }
+    };
+  }, []);
 
   // Sync if parent file prop updates from React Query
   useEffect(() => {
@@ -39,13 +79,10 @@ export const FileThumbnail = React.memo(function FileThumbnail({
       setStatus("completed");
       setImgError(false);
       retriedRefreshRef.current = false;
-      if (hasLoadedThumb(effectiveUserId, file.thumbnailUrl)) {
-        setImgLoaded(true);
-      }
     } else if (file.thumbnailStatus) {
       setStatus(file.thumbnailStatus);
     }
-  }, [file.thumbnailUrl, file.thumbnailStatus, effectiveUserId]);
+  }, [file.thumbnailUrl, file.thumbnailStatus]);
 
   // Lazy load trigger via IntersectionObserver (200px ahead of viewport) for non-priority thumbnails
   useEffect(() => {
@@ -82,7 +119,6 @@ export const FileThumbnail = React.memo(function FileThumbnail({
 
     let cancelled = false;
     let attempts = 0;
-    const fileId = file.id || file._id;
 
     const timer = setInterval(async () => {
       attempts += 1;
@@ -110,16 +146,71 @@ export const FileThumbnail = React.memo(function FileThumbnail({
       cancelled = true;
       clearInterval(timer);
     };
-  }, [isNearViewport, resolvedUrl, status, file.id, file._id]);
+  }, [isNearViewport, resolvedUrl, status, fileId]);
 
-  const showDocumentImage = Boolean(isNearViewport && resolvedUrl && !imgError);
+  // 8-Step IndexedDB Thumbnail Loading Sequence:
+  // 1. Check IndexedDB for valid non-expired Blob
+  // 2. If found -> create Object URL and render immediately
+  // 3. If not found -> fetch Blob (presigned R2 with 403 refresh, or authenticated ?raw=true fallback)
+  // 4. Validate image Blob & save to IndexedDB with 24h TTL -> render Object URL
+  useEffect(() => {
+    if (!isNearViewport || status !== "completed" || !effectiveUserId || !fileId) {
+      return;
+    }
 
-  if (showDocumentImage && resolvedUrl) {
+    let cancelled = false;
+
+    (async () => {
+      const cachedBlob = await getCachedThumbnailBlob(effectiveUserId, fileId, thumbVersion);
+      if (cancelled) return;
+
+      if (cachedBlob) {
+        setManagedObjectUrl(cachedBlob);
+        return;
+      }
+
+      if (!resolvedUrl) return;
+
+      const fetchedBlob = await fetchAndCacheThumbnailBlob({
+        userId: effectiveUserId,
+        fileId,
+        thumbnailVersion: thumbVersion,
+        presignedUrl: resolvedUrl,
+        refreshPresignedUrl: async () => {
+          const refreshed = await api.getThumbnailStatus(fileId);
+          if (refreshed.thumbnailUrl) {
+            setResolvedUrl(refreshed.thumbnailUrl);
+          }
+          return refreshed.thumbnailUrl || null;
+        },
+        rawEndpointUrl: api.getThumbnailRawUrl(fileId),
+        authToken: getAuthToken(),
+      });
+
+      if (cancelled) return;
+
+      if (fetchedBlob) {
+        setManagedObjectUrl(fetchedBlob);
+      } else {
+        // Fallback to direct URL if Blob fetch could not complete (e.g. offline HTTP cache)
+        setDisplaySrc(resolvedUrl);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isNearViewport, status, effectiveUserId, fileId, thumbVersion, resolvedUrl]);
+
+  const activeSrc = displaySrc;
+  const showDocumentImage = Boolean(isNearViewport && activeSrc && !imgError);
+
+  if (showDocumentImage && activeSrc) {
     return (
       <div ref={containerRef} className="file-card-doc-thumbnail">
         {!imgLoaded && <div className="thumb-skeleton-shimmer" aria-hidden="true" />}
         <img
-          src={resolvedUrl}
+          src={activeSrc}
           alt={file.originalName}
           draggable={false}
           loading={priority ? "eager" : "lazy"}
@@ -127,17 +218,18 @@ export const FileThumbnail = React.memo(function FileThumbnail({
           decoding="async"
           className={`thumb-webp-img ${imgLoaded ? "loaded" : "loading"} ${kind === "img" ? "is-photo" : "is-doc"}`}
           onLoad={() => {
-            markLoadedThumb(effectiveUserId, resolvedUrl);
+            if (resolvedUrl) markLoadedThumb(effectiveUserId, resolvedUrl);
             setImgLoaded(true);
           }}
           onError={async () => {
-            invalidateThumbForFile(effectiveUserId, resolvedUrl);
+            invalidateThumbForFile(effectiveUserId, resolvedUrl, fileId);
             if (!retriedRefreshRef.current) {
               retriedRefreshRef.current = true;
               try {
-                const refreshed = await api.getThumbnailStatus(file.id || file._id);
+                const refreshed = await api.getThumbnailStatus(fileId);
                 if (refreshed.thumbnailUrl && refreshed.thumbnailUrl !== resolvedUrl) {
                   setResolvedUrl(refreshed.thumbnailUrl);
+                  setDisplaySrc(refreshed.thumbnailUrl);
                   return;
                 }
               } catch {

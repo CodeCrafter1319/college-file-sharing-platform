@@ -681,6 +681,11 @@ router.get('/:id/thumbnail', requireAuth, async (req, res) => {
       ETag: etag,
     });
 
+    if (req.query.raw === 'true') {
+      const thumbBuffer = await getObjectBufferFromR2(file.thumbnailKey, 512 * 1024);
+      return res.type('image/webp').send(thumbBuffer);
+    }
+
     if (req.query.redirect === 'true') {
       return res.redirect(thumbnailUrl);
     }

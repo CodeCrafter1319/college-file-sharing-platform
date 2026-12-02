@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { QueryClient, QueryClientProvider, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, getAuthToken, getUserInfo, removeAuthToken, setUserInfo, User, Group, FileItem } from "./services/api";
 
 // Public Pages
@@ -338,28 +338,59 @@ export function AppContent() {
   );
 
   const {
-    data: files = [],
+    data: filesData,
     isLoading: isLoadingFiles,
     isFetching: isFetchingFiles,
+    isFetchingNextPage: isFetchingMoreFiles,
+    hasNextPage: hasMoreFiles,
+    fetchNextPage: fetchMoreFiles,
     refetch: refetchFiles,
-  } = useQuery({
+  } = useInfiniteQuery({
     queryKey: ["group-files", userId, selectedGroupId, activeMemberFilter?.id || null],
-    queryFn: async () => {
-      if (!selectedGroupId) return [];
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }) => {
+      if (!selectedGroupId) {
+        return { files: [] as FileItem[], pagination: { page: 1, limit: 12, total: 0, totalPages: 1, hasMore: false } };
+      }
       const res = await api.getGroupFilesPaginated(selectedGroupId, {
         uploaderId: activeMemberFilter?.id,
-        page: 1,
+        page: pageParam,
         limit: 12,
       });
-      writeUserCache(userId, fileScope, res.files);
-      return res.files;
+      if (pageParam === 1) {
+        writeUserCache(userId, fileScope, res.files);
+      }
+      return res;
     },
+    getNextPageParam: (lastPage) =>
+      lastPage.pagination?.hasMore ? lastPage.pagination.page + 1 : undefined,
     enabled: Boolean(isAuthenticated && userId && selectedGroupId),
     staleTime: CACHE_TTL.FILE_LIST_MS,
     gcTime: 15 * 60 * 1000,
-    initialData: cachedGroupFiles?.data,
+    initialData: cachedGroupFiles
+      ? {
+          pages: [
+            {
+              files: cachedGroupFiles.data,
+              pagination: {
+                page: 1,
+                limit: 12,
+                total: cachedGroupFiles.data.length,
+                totalPages: 1,
+                hasMore: cachedGroupFiles.data.length >= 12,
+              },
+            },
+          ],
+          pageParams: [1],
+        }
+      : undefined,
     initialDataUpdatedAt: cachedGroupFiles?.updatedAt,
   });
+
+  const files = useMemo(
+    () => filesData?.pages.flatMap((page) => page.files) ?? [],
+    [filesData]
+  );
 
   // Create Group Mutation
   const createGroupMutation = useMutation({
@@ -398,8 +429,9 @@ export function AppContent() {
     try {
       const deletedName = fileToDelete.originalName;
       const deletedThumbUrl = fileToDelete.thumbnailUrl;
-      await api.deleteFile(fileToDelete.id || fileToDelete._id);
-      invalidateThumbForFile(userId, deletedThumbUrl);
+      const deletedFileId = fileToDelete.id || fileToDelete._id;
+      await api.deleteFile(deletedFileId);
+      invalidateThumbForFile(userId, deletedThumbUrl, deletedFileId);
       invalidateGroupFilesCache(queryClient, userId, selectedGroupId);
       invalidateGroupCaches(queryClient, userId);
       queryClient.invalidateQueries({ queryKey: ["admin-files"] });
@@ -703,6 +735,13 @@ export function AppContent() {
               isGroupInfoOpen={isGroupInfoOpen}
               onBackToSidebar={() => setMobileView("sidebar")}
               activeMemberFilter={activeMemberFilter}
+              hasMoreFiles={Boolean(hasMoreFiles)}
+              isFetchingMoreFiles={isFetchingMoreFiles}
+              onLoadMoreFiles={() => {
+                if (hasMoreFiles && !isFetchingMoreFiles) {
+                  void fetchMoreFiles();
+                }
+              }}
               onClearMemberFilter={() => {
                 setActiveMemberFilter(null);
                 if (selectedGroupId) navigate(`/app/groups/${selectedGroupId}`);

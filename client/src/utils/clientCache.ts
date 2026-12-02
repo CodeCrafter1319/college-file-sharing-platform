@@ -1,4 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query";
+import {
+  clearUserThumbnailCache,
+  deleteThumbnailCacheByFile,
+} from "./thumbnailCache";
 
 const CACHE_PREFIX = "fs_cache_v1";
 
@@ -94,9 +98,17 @@ export function markLoadedThumb(userId: string | null | undefined, url: string):
   set.add(url);
 }
 
-export function invalidateThumbForFile(userId: string | null | undefined, url?: string | null): void {
-  if (!userId || !url) return;
-  thumbCacheByUser.get(userId)?.delete(url);
+export function invalidateThumbForFile(
+  userId: string | null | undefined,
+  url?: string | null,
+  fileId?: string | null
+): void {
+  if (userId && url) {
+    thumbCacheByUser.get(userId)?.delete(url);
+  }
+  if (fileId) {
+    void deleteThumbnailCacheByFile(userId, fileId);
+  }
 }
 
 export function clearAllUserCaches(queryClient: QueryClient, userId?: string | null): void {
@@ -120,6 +132,7 @@ export function clearAllUserCaches(queryClient: QueryClient, userId?: string | n
       }
     }
   }
+  void clearUserThumbnailCache(userId);
   queryClient.clear();
 }
 
