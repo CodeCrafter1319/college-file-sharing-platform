@@ -244,6 +244,7 @@ export function Avatar({ name, size = 32, avatarUrl }: { name?: string; size?: n
       <img
         src={avatarUrl}
         alt={name || "User"}
+        decoding="async"
         style={{
           width: size,
           height: size,

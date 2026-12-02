@@ -487,6 +487,7 @@ export function GroupWorkspace({
                       label={label}
                       bg={bg}
                       color={color}
+                      priority={index < 12}
                     />
                   </div>
 

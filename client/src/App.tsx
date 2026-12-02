@@ -26,10 +26,23 @@ import {
   NotificationsModal,
 } from "./components/Modals";
 
+import {
+  CACHE_TTL,
+  clearAllUserCaches,
+  invalidateGroupCaches,
+  invalidateGroupFilesCache,
+  invalidateThumbForFile,
+  readUserCache,
+  writeUserCache,
+} from "./utils/clientCache";
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      staleTime: 2 * 60 * 1000,
+      gcTime: 15 * 60 * 1000,
       refetchOnWindowFocus: false,
+      refetchOnReconnect: true,
       retry: 1,
     },
   },
@@ -112,6 +125,7 @@ export function AppContent() {
   // Authentication State
   const [user, setUser] = useState<User | null>(() => getUserInfo());
   const isAuthenticated = Boolean(user && getAuthToken());
+  const userId = user?.id || user?._id || null;
 
   // Routing State
   const [currentPath, setCurrentPath] = useState<string>(() => window.location.pathname || "/");
@@ -150,6 +164,7 @@ export function AppContent() {
   // Listen to 401 unauthorized events
   useEffect(() => {
     const handleUnauthorized = () => {
+      clearAllUserCaches(queryClient);
       removeAuthToken();
       localStorage.removeItem("user");
       setUser(null);
@@ -157,40 +172,72 @@ export function AppContent() {
     };
     window.addEventListener("auth:unauthorized", handleUnauthorized);
     return () => window.removeEventListener("auth:unauthorized", handleUnauthorized);
-  }, [navigate]);
+  }, [navigate, queryClient]);
 
-  // Sliding 90-day (3-month) session refresh whenever the user opens the site
+  // Cross-tab profile / avatar sync (e.g. when updated in /account)
   useEffect(() => {
-    if (!getAuthToken()) return;
-    let cancelled = false;
-    api
-      .getMe()
-      .then((freshUser) => {
-        if (!cancelled && freshUser) {
-          setUser(freshUser);
+    const handleStorageSync = (e: StorageEvent) => {
+      if (e.key === "user" && e.newValue) {
+        try {
+          const updated = JSON.parse(e.newValue) as User;
+          const updatedId = updated?.id || updated?._id;
+          setUser(updated);
+          if (updatedId) {
+            writeUserCache(updatedId, "auth-me", updated);
+            queryClient.setQueryData(["auth-me", updatedId], updated);
+          }
+        } catch {
+          // Ignore malformed storage event
         }
-      })
-      .catch(() => {
-        // 401 is handled globally by auth:unauthorized
-      });
-    return () => {
-      cancelled = true;
+      }
     };
-  }, []);
+    window.addEventListener("storage", handleStorageSync);
+    return () => window.removeEventListener("storage", handleStorageSync);
+  }, [queryClient]);
+
+  // Cached 90-day session & profile refresh (deduplicated + 5-min freshness)
+  const cachedAuthMe = useMemo(
+    () => readUserCache<User>(userId, "auth-me", CACHE_TTL.PROFILE_MS),
+    [userId]
+  );
+
+  useQuery({
+    queryKey: ["auth-me", userId],
+    queryFn: async () => {
+      const freshUser = await api.getMe();
+      const freshId = freshUser.id || freshUser._id;
+      writeUserCache(freshId, "auth-me", freshUser);
+      setUser(freshUser);
+      setUserInfo(freshUser);
+      return freshUser;
+    },
+    enabled: Boolean(isAuthenticated && userId),
+    staleTime: CACHE_TTL.PROFILE_MS,
+    initialData: cachedAuthMe?.data,
+    initialDataUpdatedAt: cachedAuthMe?.updatedAt,
+  });
 
   // Logout handler
   const handleLogout = () => {
+    clearAllUserCaches(queryClient, userId);
     removeAuthToken();
     localStorage.removeItem("user");
     setUser(null);
-    queryClient.clear();
     navigate("/login");
   };
 
   // Auth Success Handler
   const handleAuthSuccess = (authUser: User) => {
+    const newId = authUser.id || authUser._id;
+    if (userId && newId && userId !== newId) {
+      clearAllUserCaches(queryClient, userId);
+    }
     setUser(authUser);
     setUserInfo(authUser);
+    if (newId) {
+      writeUserCache(newId, "auth-me", authUser);
+      queryClient.setQueryData(["auth-me", newId], authUser);
+    }
 
     // Check if user was trying to access a protected URL before being redirected to login
     const savedRedirect = sessionStorage.getItem("redirect_after_login");
@@ -257,11 +304,25 @@ export function AppContent() {
     }
   }, [urlGroupId]);
 
-  // Fetch User Groups (Only when authenticated)
+  // Cached User Groups & Total Group Count (Only when authenticated, 5-min freshness)
+  const cachedGroups = useMemo(
+    () => readUserCache<Group[]>(userId, "groups", CACHE_TTL.GROUP_COUNT_MS),
+    [userId]
+  );
+
   const { data: groups = [] } = useQuery({
-    queryKey: ["groups"],
-    queryFn: api.getGroups,
-    enabled: isAuthenticated,
+    queryKey: ["groups", userId],
+    queryFn: async () => {
+      const data = await api.getGroups();
+      writeUserCache(userId, "groups", data);
+      queryClient.setQueryData(["group-count", userId], data.length);
+      return data;
+    },
+    enabled: Boolean(isAuthenticated && userId),
+    staleTime: CACHE_TTL.GROUP_COUNT_MS,
+    gcTime: 30 * 60 * 1000,
+    initialData: cachedGroups?.data,
+    initialDataUpdatedAt: cachedGroups?.updatedAt,
   });
 
   const currentGroup = useMemo(() => {
@@ -269,28 +330,42 @@ export function AppContent() {
     return groups.find((g) => (g.id || g._id) === selectedGroupId) || null;
   }, [groups, selectedGroupId]);
 
-  // Fetch Files for Selected Group
+  // Cached First 12 Files for Selected Group (3-min freshness)
+  const fileScope = `group-files:${selectedGroupId || "none"}:${activeMemberFilter?.id || "all"}`;
+  const cachedGroupFiles = useMemo(
+    () => (selectedGroupId ? readUserCache<FileItem[]>(userId, fileScope, CACHE_TTL.FILE_LIST_MS) : undefined),
+    [userId, selectedGroupId, fileScope]
+  );
+
   const {
     data: files = [],
     isLoading: isLoadingFiles,
     isFetching: isFetchingFiles,
     refetch: refetchFiles,
   } = useQuery({
-    queryKey: ["group-files", selectedGroupId, activeMemberFilter?.id],
-    queryFn: () => {
-      if (!selectedGroupId) return Promise.resolve([]);
-      return api.getGroupFiles(selectedGroupId, {
+    queryKey: ["group-files", userId, selectedGroupId, activeMemberFilter?.id || null],
+    queryFn: async () => {
+      if (!selectedGroupId) return [];
+      const res = await api.getGroupFilesPaginated(selectedGroupId, {
         uploaderId: activeMemberFilter?.id,
+        page: 1,
+        limit: 12,
       });
+      writeUserCache(userId, fileScope, res.files);
+      return res.files;
     },
-    enabled: Boolean(isAuthenticated && selectedGroupId),
+    enabled: Boolean(isAuthenticated && userId && selectedGroupId),
+    staleTime: CACHE_TTL.FILE_LIST_MS,
+    gcTime: 15 * 60 * 1000,
+    initialData: cachedGroupFiles?.data,
+    initialDataUpdatedAt: cachedGroupFiles?.updatedAt,
   });
 
   // Create Group Mutation
   const createGroupMutation = useMutation({
     mutationFn: (data: { name: string; description: string }) => api.createGroup(data),
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ["groups"] });
+      invalidateGroupCaches(queryClient, userId);
       const newGroupId = res.group.id || res.group._id;
       navigateToGroup(newGroupId);
       showToast({
@@ -305,7 +380,7 @@ export function AppContent() {
   const joinGroupMutation = useMutation({
     mutationFn: (inviteCode: string) => api.joinGroup(inviteCode),
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ["groups"] });
+      invalidateGroupCaches(queryClient, userId);
       const joinedGroupId = res.group.id || res.group._id;
       navigateToGroup(joinedGroupId);
       showToast({
@@ -322,9 +397,11 @@ export function AppContent() {
     setIsDeletingFile(true);
     try {
       const deletedName = fileToDelete.originalName;
+      const deletedThumbUrl = fileToDelete.thumbnailUrl;
       await api.deleteFile(fileToDelete.id || fileToDelete._id);
-      queryClient.invalidateQueries({ queryKey: ["group-files", selectedGroupId] });
-      queryClient.invalidateQueries({ queryKey: ["groups"] });
+      invalidateThumbForFile(userId, deletedThumbUrl);
+      invalidateGroupFilesCache(queryClient, userId, selectedGroupId);
+      invalidateGroupCaches(queryClient, userId);
       queryClient.invalidateQueries({ queryKey: ["admin-files"] });
       queryClient.invalidateQueries({ queryKey: ["admin-metrics"] });
       queryClient.invalidateQueries({ queryKey: ["admin-storage"] });
@@ -352,8 +429,8 @@ export function AppContent() {
     setIsDeletingGroup(true);
     try {
       await api.deleteGroup(selectedGroupId);
-      queryClient.invalidateQueries({ queryKey: ["groups"] });
-      queryClient.invalidateQueries({ queryKey: ["group-files"] });
+      invalidateGroupCaches(queryClient, userId);
+      invalidateGroupFilesCache(queryClient, userId, selectedGroupId);
       queryClient.invalidateQueries({ queryKey: ["admin-groups"] });
       queryClient.invalidateQueries({ queryKey: ["admin-files"] });
       queryClient.invalidateQueries({ queryKey: ["admin-metrics"] });
@@ -650,7 +727,8 @@ export function AppContent() {
                 }}
                 onDeleteGroupClick={() => setIsDeleteGroupModalOpen(true)}
                 onGroupUpdated={() => {
-                  queryClient.invalidateQueries({ queryKey: ["groups"] });
+                  invalidateGroupCaches(queryClient, userId);
+                  invalidateGroupFilesCache(queryClient, userId, selectedGroupId);
                   refetchFiles();
                 }}
                 onPreviewFile={(f) => setPreviewFile(f)}
@@ -683,8 +761,8 @@ export function AppContent() {
           defaultGroupId={selectedGroupId || undefined}
           targetGroup={currentGroup}
           onSuccess={() => {
-            queryClient.invalidateQueries({ queryKey: ["group-files"] });
-            queryClient.invalidateQueries({ queryKey: ["groups"] });
+            invalidateGroupFilesCache(queryClient, userId, selectedGroupId);
+            invalidateGroupCaches(queryClient, userId);
             refetchFiles();
           }}
         />
@@ -693,15 +771,6 @@ export function AppContent() {
           file={previewFile}
           onClose={() => {
             setPreviewFile(null);
-            setIsPageLoading(true);
-            setIsReloadingAfterPreview(true);
-            Promise.all([
-              queryClient.invalidateQueries({ queryKey: ["group-files"] }),
-              queryClient.invalidateQueries({ queryKey: ["groups"] }),
-              refetchFiles(),
-            ]).finally(() => {
-              setIsReloadingAfterPreview(false);
-            });
           }}
         />
 
@@ -732,6 +801,11 @@ export function AppContent() {
           onUpdateUser={(updated) => {
             setUser(updated);
             setUserInfo(updated);
+            const uid = updated.id || updated._id;
+            if (uid) {
+              writeUserCache(uid, "auth-me", updated);
+              queryClient.setQueryData(["auth-me", uid], updated);
+            }
           }}
         />
 

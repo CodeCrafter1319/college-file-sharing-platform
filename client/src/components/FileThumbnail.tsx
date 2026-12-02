@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
-import { FileItem, api } from "../services/api";
-
-// Track thumbnail URLs already decoded in this browser session to avoid re-showing skeleton on group switch
-const loadedThumbCache = new Set<string>();
+import { FileItem, api, getUserInfo } from "../services/api";
+import { hasLoadedThumb, markLoadedThumb, invalidateThumbForFile } from "../utils/clientCache";
 
 interface FileThumbnailProps {
   file: FileItem;
@@ -10,6 +8,8 @@ interface FileThumbnailProps {
   label: string;
   bg: string;
   color: string;
+  priority?: boolean;
+  userId?: string | null;
 }
 
 export const FileThumbnail = React.memo(function FileThumbnail({
@@ -18,15 +18,19 @@ export const FileThumbnail = React.memo(function FileThumbnail({
   label,
   bg,
   color,
+  priority = false,
+  userId,
 }: FileThumbnailProps) {
+  const effectiveUserId = userId ?? getUserInfo()?.id ?? getUserInfo()?._id ?? null;
   const containerRef = useRef<HTMLDivElement>(null);
-  const [isNearViewport, setIsNearViewport] = useState(false);
+  const [isNearViewport, setIsNearViewport] = useState(priority);
   const [resolvedUrl, setResolvedUrl] = useState<string | null>(file.thumbnailUrl || null);
   const [status, setStatus] = useState(file.thumbnailStatus || "pending");
   const [imgLoaded, setImgLoaded] = useState<boolean>(() =>
-    Boolean(file.thumbnailUrl && loadedThumbCache.has(file.thumbnailUrl))
+    Boolean(file.thumbnailUrl && hasLoadedThumb(effectiveUserId, file.thumbnailUrl))
   );
   const [imgError, setImgError] = useState(false);
+  const retriedRefreshRef = useRef(false);
 
   // Sync if parent file prop updates from React Query
   useEffect(() => {
@@ -34,16 +38,21 @@ export const FileThumbnail = React.memo(function FileThumbnail({
       setResolvedUrl(file.thumbnailUrl);
       setStatus("completed");
       setImgError(false);
-      if (loadedThumbCache.has(file.thumbnailUrl)) {
+      retriedRefreshRef.current = false;
+      if (hasLoadedThumb(effectiveUserId, file.thumbnailUrl)) {
         setImgLoaded(true);
       }
     } else if (file.thumbnailStatus) {
       setStatus(file.thumbnailStatus);
     }
-  }, [file.thumbnailUrl, file.thumbnailStatus]);
+  }, [file.thumbnailUrl, file.thumbnailStatus, effectiveUserId]);
 
-  // Lazy load trigger via IntersectionObserver (220px ahead of viewport)
+  // Lazy load trigger via IntersectionObserver (200px ahead of viewport) for non-priority thumbnails
   useEffect(() => {
+    if (priority) {
+      setIsNearViewport(true);
+      return;
+    }
     const el = containerRef.current;
     if (!el) return;
 
@@ -59,12 +68,12 @@ export const FileThumbnail = React.memo(function FileThumbnail({
           observer.disconnect();
         }
       },
-      { rootMargin: "220px 0px" }
+      { rootMargin: "200px 0px" }
     );
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [priority]);
 
   // Gentle background check ONLY for newly uploaded files currently 'pending'/'processing' when visible
   useEffect(() => {
@@ -113,14 +122,28 @@ export const FileThumbnail = React.memo(function FileThumbnail({
           src={resolvedUrl}
           alt={file.originalName}
           draggable={false}
-          loading="lazy"
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : "auto"}
           decoding="async"
           className={`thumb-webp-img ${imgLoaded ? "loaded" : "loading"} ${kind === "img" ? "is-photo" : "is-doc"}`}
           onLoad={() => {
-            loadedThumbCache.add(resolvedUrl);
+            markLoadedThumb(effectiveUserId, resolvedUrl);
             setImgLoaded(true);
           }}
-          onError={() => {
+          onError={async () => {
+            invalidateThumbForFile(effectiveUserId, resolvedUrl);
+            if (!retriedRefreshRef.current) {
+              retriedRefreshRef.current = true;
+              try {
+                const refreshed = await api.getThumbnailStatus(file.id || file._id);
+                if (refreshed.thumbnailUrl && refreshed.thumbnailUrl !== resolvedUrl) {
+                  setResolvedUrl(refreshed.thumbnailUrl);
+                  return;
+                }
+              } catch {
+                // Fall through to badge fallback
+              }
+            }
             setImgError(true);
           }}
         />

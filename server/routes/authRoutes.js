@@ -316,6 +316,9 @@ router.post('/login', authLimiter, async (req, res) => {
     await user.save();
 
     const token = generateToken(user);
+    const avatarUrl = user.avatarKey
+      ? await getThumbnailPresignedUrl(user.avatarKey).catch(() => user.avatar)
+      : user.avatar || '';
 
     res.json({
       message: 'Signed in successfully',
@@ -325,7 +328,7 @@ router.post('/login', authLimiter, async (req, res) => {
         _id: user._id.toString(),
         name: user.name,
         email: user.email,
-        avatar: user.avatar,
+        avatar: avatarUrl,
         role: user.role,
         isVerified: user.isVerified,
         createdAt: user.createdAt,
@@ -760,6 +763,9 @@ router.post('/google/login', authLimiter, async (req, res) => {
     await user.save();
 
     const token = generateToken(user);
+    const avatarUrl = user.avatarKey
+      ? await getThumbnailPresignedUrl(user.avatarKey).catch(() => user.avatar)
+      : user.avatar || '';
 
     return res.json({
       message: 'Signed in successfully',
@@ -769,7 +775,7 @@ router.post('/google/login', authLimiter, async (req, res) => {
         _id: user._id.toString(),
         name: user.name,
         email: user.email,
-        avatar: user.avatar,
+        avatar: avatarUrl,
         role: user.role,
         isVerified: user.isVerified,
         createdAt: user.createdAt,

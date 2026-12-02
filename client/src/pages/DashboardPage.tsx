@@ -19,10 +19,12 @@ export function DashboardPage({
   onOpenJoinGroup,
   onOpenUpload,
 }: DashboardPageProps) {
+  const dashUserId = user?.id || user?._id || null;
   const { data: stats, isLoading } = useQuery({
-    queryKey: ["dashboard-stats"],
+    queryKey: ["dashboard-stats", dashUserId],
     queryFn: api.getDashboard,
-    refetchInterval: 15000,
+    staleTime: 5 * 60 * 1000,
+    enabled: Boolean(dashUserId),
   });
 
   const firstName = user?.name?.split(" ")[0] || "there";
