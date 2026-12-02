@@ -20,6 +20,9 @@ const AnalysisJob = require('../models/AnalysisJob');
 const AIConversation = require('../models/AIConversation');
 const AIMessage = require('../models/AIMessage');
 const AIUsage = require('../models/AIUsage');
+const GlobalAIUsage = require('../models/GlobalAIUsage');
+const { getAIProvider } = require('../services/aiProvider');
+const { getLimits, getTodayDateKey } = require('../services/aiUsageService');
 
 // Protect all admin routes with authentication and website-admin check
 router.use(requireAuth, requireAdmin);
@@ -910,6 +913,169 @@ router.get('/logs', async (req, res) => {
   } catch (error) {
     console.error('Admin logs error:', error);
     res.status(500).json({ message: 'Failed to load system logs' });
+  }
+});
+
+// ==============================================================
+// 8. AI MODELS, TOKEN LIMITS & USAGE TELEMETRY
+// ==============================================================
+router.get('/ai', async (req, res) => {
+  try {
+    const provider = getAIProvider();
+    const limits = getLimits();
+    const dateKey = getTodayDateKey();
+
+    const paidTierEnabled = typeof provider.isPaidTierEnabled === 'function' ? provider.isPaidTierEnabled() : false;
+    const killSwitchActive = typeof provider.isKillSwitchActive === 'function' ? provider.isKillSwitchActive() : false;
+    const defaultModel = provider.defaultModel || 'gemini-3.6-flash';
+    const freeModels = Array.isArray(provider.FREE_TIER_MODELS) ? provider.FREE_TIER_MODELS : [defaultModel];
+    const maxRpm = Math.max(1, parseInt(process.env.GEMINI_MAX_RPM || '15', 10));
+    const chatConcurrency = Math.max(1, parseInt(process.env.AI_CHAT_CONCURRENCY || '6', 10));
+    const workerConcurrency = Math.max(1, parseInt(process.env.AI_WORKER_CONCURRENCY || '2', 10));
+
+    const uniqueModelIds = [defaultModel, ...freeModels.filter((m) => m !== defaultModel)];
+    const models = uniqueModelIds.map((id, idx) => {
+      const isFree = freeModels.includes(id);
+      return {
+        id,
+        provider: 'Google Gemini',
+        role: idx === 0 ? 'Primary' : `Fallback #${idx}`,
+        tier: isFree ? 'Free Tier' : 'Paid Tier',
+        allowed: paidTierEnabled || isFree,
+        rpmLimit: maxRpm,
+        inputCostPer1MUsd: 0.10,
+        outputCostPer1MUsd: 0.40,
+      };
+    });
+
+    const [
+      todayGlobal,
+      topUsersToday,
+      allTimeGlobalAgg,
+      analysisStatusAgg,
+      totalConversations,
+      totalMessages,
+      totalChunks,
+      recentAnalyses,
+    ] = await Promise.all([
+      GlobalAIUsage.findOne({ dateKey }).lean(),
+      AIUsage.find({ dateKey })
+        .populate('userId', 'name email')
+        .sort({ totalTokens: -1 })
+        .limit(10)
+        .lean(),
+      GlobalAIUsage.aggregate([
+        {
+          $group: {
+            _id: null,
+            requestCount: { $sum: '$requestCount' },
+            analysisRequests: { $sum: '$analysisRequests' },
+            chatRequests: { $sum: '$chatRequests' },
+            inputTokens: { $sum: '$inputTokens' },
+            outputTokens: { $sum: '$outputTokens' },
+            totalTokens: { $sum: '$totalTokens' },
+            estimatedCostUsd: { $sum: '$estimatedCostUsd' },
+          },
+        },
+      ]),
+      DocumentAnalysis.aggregate([
+        { $group: { _id: '$status', count: { $sum: 1 } } },
+      ]),
+      AIConversation.countDocuments(),
+      AIMessage.countDocuments(),
+      DocumentChunk.countDocuments(),
+      DocumentAnalysis.find()
+        .populate('fileId', 'originalName fileSize')
+        .populate('groupId', 'name')
+        .sort({ createdAt: -1 })
+        .limit(15)
+        .lean(),
+    ]);
+
+    const analysisCounts = {
+      completed: 0,
+      queued: 0,
+      extracting: 0,
+      analyzing: 0,
+      failed: 0,
+    };
+    for (const row of analysisStatusAgg) {
+      if (row._id && row._id in analysisCounts) {
+        analysisCounts[row._id] = row.count;
+      }
+    }
+
+    const allTime = allTimeGlobalAgg[0] || {
+      requestCount: 0,
+      analysisRequests: 0,
+      chatRequests: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+      estimatedCostUsd: 0,
+    };
+
+    res.json({
+      dateKey,
+      config: {
+        provider: provider.providerName || 'gemini',
+        defaultModel,
+        paidTierEnabled,
+        killSwitchActive,
+        maxRpm,
+        chatConcurrency,
+        workerConcurrency,
+        pricingPer1MTokens: { inputUsd: 0.10, outputUsd: 0.40 },
+      },
+      limits,
+      models,
+      todayUsage: {
+        requestCount: todayGlobal?.requestCount || 0,
+        analysisRequests: todayGlobal?.analysisRequests || 0,
+        chatRequests: todayGlobal?.chatRequests || 0,
+        inputTokens: todayGlobal?.inputTokens || 0,
+        outputTokens: todayGlobal?.outputTokens || 0,
+        totalTokens: todayGlobal?.totalTokens || 0,
+        estimatedCostUsd: todayGlobal?.estimatedCostUsd || 0,
+      },
+      topUsersToday: topUsersToday.map((u) => ({
+        userId: u.userId?._id || u.userId,
+        name: u.userId?.name || 'Deleted User',
+        email: u.userId?.email || '',
+        requestCount: u.requestCount || 0,
+        analysisRequests: u.analysisRequests || 0,
+        chatRequests: u.chatRequests || 0,
+        inputTokens: u.inputTokens || 0,
+        outputTokens: u.outputTokens || 0,
+        totalTokens: u.totalTokens || 0,
+        estimatedCostUsd: u.estimatedCostUsd || 0,
+      })),
+      allTimeStats: {
+        ...allTime,
+        totalAnalyses: Object.values(analysisCounts).reduce((a, b) => a + b, 0),
+        analysisCounts,
+        totalConversations,
+        totalMessages,
+        totalChunks,
+      },
+      recentAnalyses: recentAnalyses.map((a) => ({
+        id: a._id,
+        fileName: a.fileId?.originalName || 'Deleted File',
+        groupName: a.groupId?.name || '—',
+        model: a.model,
+        status: a.status,
+        totalPages: a.totalPages || 0,
+        chunkCount: a.chunkCount || 0,
+        ocrUsed: Boolean(a.ocrUsed),
+        totalTokens: a.tokenUsage?.totalTokens || 0,
+        estimatedCostUsd: a.estimatedCostUsd || 0,
+        completedAt: a.completedAt,
+        createdAt: a.createdAt,
+      })),
+    });
+  } catch (error) {
+    console.error('Admin AI telemetry error:', error);
+    res.status(500).json({ message: 'Failed to load AI telemetry' });
   }
 });
 

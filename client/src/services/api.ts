@@ -1031,6 +1031,12 @@ export const api = {
     return res.json();
   },
 
+  getAdminAI: async (): Promise<AdminAITelemetry> => {
+    const res = await fetch(`${API_URL}/admin/ai`, { headers: getHeaders() });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
   getAdminStorage: async (): Promise<AdminStorageTelemetry> => {
     const res = await fetch(`${API_URL}/admin/storage`, { headers: getHeaders() });
     if (!res.ok) throw new Error(await getError(res));
@@ -1153,4 +1159,83 @@ export interface AdminLogItem {
   actorEmail: string;
   groupName: string;
   createdAt: string;
+}
+
+export interface AdminAITelemetry {
+  dateKey: string;
+  config: {
+    provider: string;
+    defaultModel: string;
+    paidTierEnabled: boolean;
+    killSwitchActive: boolean;
+    maxRpm: number;
+    chatConcurrency: number;
+    workerConcurrency: number;
+    pricingPer1MTokens: { inputUsd: number; outputUsd: number };
+  };
+  limits: {
+    userDailyRequests: number;
+    userDailyTokens: number;
+    globalDailyRequests: number;
+    globalDailyTokens: number;
+  };
+  models: Array<{
+    id: string;
+    provider: string;
+    role: string;
+    tier: string;
+    allowed: boolean;
+    rpmLimit: number;
+    inputCostPer1MUsd: number;
+    outputCostPer1MUsd: number;
+  }>;
+  todayUsage: {
+    requestCount: number;
+    analysisRequests: number;
+    chatRequests: number;
+    inputTokens: number;
+    outputTokens: number;
+    totalTokens: number;
+    estimatedCostUsd: number;
+  };
+  topUsersToday: Array<{
+    userId: string;
+    name: string;
+    email: string;
+    requestCount: number;
+    analysisRequests: number;
+    chatRequests: number;
+    inputTokens: number;
+    outputTokens: number;
+    totalTokens: number;
+    estimatedCostUsd: number;
+  }>;
+  allTimeStats: {
+    requestCount: number;
+    analysisRequests: number;
+    chatRequests: number;
+    inputTokens: number;
+    outputTokens: number;
+    totalTokens: number;
+    estimatedCostUsd: number;
+    totalAnalyses: number;
+    analysisCounts: Record<string, number>;
+    totalConversations: number;
+    totalMessages: number;
+    totalChunks: number;
+  };
+  recentAnalyses: Array<{
+    id: string;
+    fileName: string;
+    groupName: string;
+    model: string;
+    status: string;
+    totalPages: number;
+    chunkCount: number;
+    ocrUsed: boolean;
+    totalTokens: number;
+    estimatedCostUsd: number;
+    completedAt?: string | null;
+    createdAt: string;
+  }>;
 }
