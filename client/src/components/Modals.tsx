@@ -2,8 +2,9 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Upload, Folder, CloudUpload, X, FileText, Loader2, Trash2, Bell, Users, RotateCcw, Plus, AlertCircle } from "lucide-react";
 import { Icon, Avatar } from "./Icons";
-import { Group, FileItem, User, ActivityItem, api } from "../services/api";
+import { Group, FileItem, User, ActivityItem, api, getUserInfo } from "../services/api";
 import { generateClientThumbnail } from "../utils/clientThumbnail";
+import { saveCachedThumbnailBlob } from "../utils/thumbnailCache";
 import { useToast } from "./Toast/ToastContext";
 
 // 1. Create Group Modal
@@ -364,7 +365,22 @@ export function UploadModal({
     });
     try {
       const thumbnailBlob = await generateClientThumbnail(uploadingFile);
-      await api.uploadFile(targetId, uploadingFile, thumbnailBlob);
+      const uploadRes = await api.uploadFile(targetId, uploadingFile, thumbnailBlob);
+      const uploadedId = uploadRes?.file?.id || uploadRes?.file?._id;
+      const activeUserId = getUserInfo()?.id || getUserInfo()?._id;
+      if (
+        thumbnailBlob &&
+        uploadedId &&
+        activeUserId &&
+        uploadRes?.file?.thumbnailStatus === "completed"
+      ) {
+        await saveCachedThumbnailBlob(
+          activeUserId,
+          uploadedId,
+          uploadRes.file.thumbnailVersion || 1,
+          thumbnailBlob
+        );
+      }
       updateToast(toastId, {
         type: "success",
         title: "File uploaded",

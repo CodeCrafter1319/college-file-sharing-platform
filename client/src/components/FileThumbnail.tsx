@@ -8,6 +8,7 @@ import {
   writeUserCache,
 } from "../utils/clientCache";
 import {
+  THUMB_PRIORITY,
   fetchAndCacheThumbnailBlob,
   getCachedThumbnailBlob,
   getThumbnailCacheStats,
@@ -234,8 +235,10 @@ export const FileThumbnail = React.memo(function FileThumbnail({
       const fetchedBlob = await fetchAndCacheThumbnailBlob({
         userId: effectiveUserId,
         fileId,
+        groupId: file.groupId?._id || (file.groupId as any) || undefined,
         thumbnailVersion: thumbVersion,
         presignedUrl: resolvedUrl,
+        priority: priority ? THUMB_PRIORITY.VISIBLE : THUMB_PRIORITY.APPROACHING,
         refreshPresignedUrl: async () => {
           const refreshed = await api.getThumbnailStatus(fileId);
           if (refreshed.thumbnailUrl) {

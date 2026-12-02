@@ -1,5 +1,5 @@
 /**
- * Persistent user-isolated IndexedDB thumbnail Blob cache.
+ * Persistent user-isolated IndexedDB thumbnail Blob cache + Priority Queue Download Manager.
  * Stores actual image Blobs (never presigned URLs) keyed by userId + fileId + thumbnailVersion.
  */
 
@@ -10,6 +10,14 @@ export const THUMBNAIL_STORE_NAME = "thumbnails";
 // Central configurable TTL (24 hours)
 export const THUMBNAIL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
+export const THUMB_PRIORITY = {
+  VISIBLE: 1,
+  APPROACHING: 2,
+  PREFETCH: 3,
+} as const;
+
+export type ThumbPriority = (typeof THUMB_PRIORITY)[keyof typeof THUMB_PRIORITY];
+
 export interface ThumbnailCacheEntry {
   cacheKey: string;
   userId: string;
@@ -17,6 +25,7 @@ export interface ThumbnailCacheEntry {
   thumbnailVersion: number;
   blob: Blob;
   mimeType: string;
+  size: number;
   createdAt: number;
   expiresAt: number;
 }
@@ -25,22 +34,37 @@ export interface ThumbnailCacheStats {
   hits: number;
   misses: number;
   networkFetches: number;
+  prefetchRequests: number;
+  maxObservedConcurrency: number;
+  activeForeground: number;
+  activeBackground: number;
+  queuedCount: number;
 }
 
 const cacheStats: ThumbnailCacheStats = {
   hits: 0,
   misses: 0,
   networkFetches: 0,
+  prefetchRequests: 0,
+  maxObservedConcurrency: 0,
+  activeForeground: 0,
+  activeBackground: 0,
+  queuedCount: 0,
 };
 
 export function getThumbnailCacheStats(): ThumbnailCacheStats {
-  return { ...cacheStats };
+  return {
+    ...cacheStats,
+    queuedCount: pendingQueue.length,
+  };
 }
 
 export function resetThumbnailCacheStats(): void {
   cacheStats.hits = 0;
   cacheStats.misses = 0;
   cacheStats.networkFetches = 0;
+  cacheStats.prefetchRequests = 0;
+  cacheStats.maxObservedConcurrency = 0;
 }
 
 export function buildThumbnailCacheKey(
@@ -132,7 +156,8 @@ async function pruneExpiredThumbnails(existingDb?: IDBDatabase | null): Promise<
 export async function getCachedThumbnailBlob(
   userId: string | null | undefined,
   fileId: string,
-  thumbnailVersion = 1
+  thumbnailVersion = 1,
+  countStats = true
 ): Promise<Blob | null> {
   if (!userId || !fileId) return null;
   const cacheKey = buildThumbnailCacheKey(userId, fileId, thumbnailVersion);
@@ -140,7 +165,7 @@ export async function getCachedThumbnailBlob(
   try {
     const db = await openThumbnailDB();
     if (!db) {
-      cacheStats.misses += 1;
+      if (countStats) cacheStats.misses += 1;
       return null;
     }
 
@@ -153,21 +178,21 @@ export async function getCachedThumbnailBlob(
     });
 
     if (!entry || !(entry.blob instanceof Blob)) {
-      cacheStats.misses += 1;
+      if (countStats) cacheStats.misses += 1;
       return null;
     }
 
     // Strict TTL check on every read
     if (Date.now() > entry.expiresAt) {
-      cacheStats.misses += 1;
+      if (countStats) cacheStats.misses += 1;
       await deleteThumbnailCacheKey(cacheKey);
       return null;
     }
 
-    cacheStats.hits += 1;
+    if (countStats) cacheStats.hits += 1;
     return entry.blob;
   } catch {
-    cacheStats.misses += 1;
+    if (countStats) cacheStats.misses += 1;
     return null;
   }
 }
@@ -205,6 +230,7 @@ export async function saveCachedThumbnailBlob(
     thumbnailVersion,
     blob,
     mimeType: blob.type || "image/webp",
+    size: blob.size,
     createdAt: now,
     expiresAt: now + ttlMs,
   };
@@ -221,7 +247,6 @@ export async function saveCachedThumbnailBlob(
       tx.objectStore(THUMBNAIL_STORE_NAME).put(entry);
       tx.oncomplete = () => resolve();
       tx.onerror = async () => {
-        // On QuotaExceededError, prune expired entries and retry once silently
         await pruneExpiredThumbnails(db);
         resolve();
       };
@@ -266,6 +291,7 @@ export async function deleteThumbnailCacheByFile(
   fileId: string
 ): Promise<void> {
   if (!fileId) return;
+  cancelFilePrefetch(fileId);
   try {
     const db = await openThumbnailDB();
     if (!db) return;
@@ -293,6 +319,7 @@ export async function deleteThumbnailCacheByFile(
 }
 
 export async function clearUserThumbnailCache(userId?: string | null): Promise<void> {
+  cancelAllPrefetch();
   try {
     const db = await openThumbnailDB();
     if (!db) return;
@@ -320,11 +347,90 @@ export async function clearUserThumbnailCache(userId?: string | null): Promise<v
   }
 }
 
-// In-flight request deduplication keyed by userId:fileId:v{version}
+// ============================================================================
+// CENTRALIZED PRIORITY QUEUE & ADAPTIVE THUMBNAIL DOWNLOAD MANAGER
+// ============================================================================
+
+export interface ThumbnailFetchParams {
+  userId: string;
+  fileId: string;
+  groupId?: string;
+  thumbnailVersion: number;
+  presignedUrl: string;
+  refreshPresignedUrl: () => Promise<string | null>;
+  rawEndpointUrl: string;
+  authToken: string | null;
+  priority?: ThumbPriority;
+}
+
+interface QueuedThumbTask {
+  dedupeKey: string;
+  params: ThumbnailFetchParams;
+  priority: ThumbPriority;
+  resolve: (blob: Blob | null) => void;
+  promise: Promise<Blob | null>;
+}
+
+const MAX_FOREGROUND_CONCURRENCY = 6;
+const pendingQueue: QueuedThumbTask[] = [];
 const inFlightThumbnailFetches = new Map<string, Promise<Blob | null>>();
+
 let r2DirectCorsBlocked =
   typeof window !== "undefined" &&
   window.sessionStorage?.getItem("fs_r2_cors_blocked") === "1";
+
+function getAdaptiveBackgroundConcurrency(): number {
+  if (typeof navigator !== "undefined") {
+    const conn = (navigator as any).connection;
+    if (conn) {
+      if (conn.saveData) return 1;
+      const eff = String(conn.effectiveType || "").toLowerCase();
+      if (eff === "slow-2g" || eff === "2g" || eff === "3g") return 1;
+    }
+  }
+  return 3;
+}
+
+export function isConstrainedNetwork(): boolean {
+  return getAdaptiveBackgroundConcurrency() < 3;
+}
+
+export function cancelGroupPrefetch(groupId: string | null | undefined): void {
+  if (!groupId) return;
+  for (let i = pendingQueue.length - 1; i >= 0; i--) {
+    const task = pendingQueue[i];
+    if (task.priority === THUMB_PRIORITY.PREFETCH && task.params.groupId === groupId) {
+      pendingQueue.splice(i, 1);
+      task.resolve(null);
+    }
+  }
+}
+
+export function cancelFilePrefetch(fileId: string): void {
+  for (let i = pendingQueue.length - 1; i >= 0; i--) {
+    if (pendingQueue[i].params.fileId === fileId) {
+      const [removed] = pendingQueue.splice(i, 1);
+      removed.resolve(null);
+    }
+  }
+}
+
+export function cancelAllPrefetch(): void {
+  for (let i = pendingQueue.length - 1; i >= 0; i--) {
+    if (pendingQueue[i].priority === THUMB_PRIORITY.PREFETCH) {
+      const [removed] = pendingQueue.splice(i, 1);
+      removed.resolve(null);
+    }
+  }
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      pumpQueue();
+    }
+  });
+}
 
 async function fetchImageBlobFromUrl(url: string, headers?: HeadersInit): Promise<Blob | null> {
   const res = await fetch(url, { headers });
@@ -347,21 +453,7 @@ async function fetchImageBlobFromUrl(url: string, headers?: HeadersInit): Promis
   return blob;
 }
 
-/**
- * Deduplicated fetch + IndexedDB persistence for a file thumbnail Blob.
- * 1. Tries presigned R2 URL (if CORS allows) with 403 -> refresh once.
- * 2. Falls back to authenticated backend /api/files/:id/thumbnail?raw=true if R2 CORS blocks JS fetch.
- * 3. Saves valid image Blob into IndexedDB with 24h TTL.
- */
-export async function fetchAndCacheThumbnailBlob(params: {
-  userId: string;
-  fileId: string;
-  thumbnailVersion: number;
-  presignedUrl: string;
-  refreshPresignedUrl: () => Promise<string | null>;
-  rawEndpointUrl: string;
-  authToken: string | null;
-}): Promise<Blob | null> {
+async function executeThumbnailDownload(params: ThumbnailFetchParams): Promise<Blob | null> {
   const {
     userId,
     fileId,
@@ -370,62 +462,143 @@ export async function fetchAndCacheThumbnailBlob(params: {
     refreshPresignedUrl,
     rawEndpointUrl,
     authToken,
+    priority = THUMB_PRIORITY.VISIBLE,
   } = params;
 
-  const dedupeKey = buildThumbnailCacheKey(userId, fileId, thumbnailVersion);
-  const existing = inFlightThumbnailFetches.get(dedupeKey);
-  if (existing) return existing;
+  cacheStats.networkFetches += 1;
+  if (priority === THUMB_PRIORITY.PREFETCH) {
+    cacheStats.prefetchRequests += 1;
+  }
 
-  const promise = (async (): Promise<Blob | null> => {
-    cacheStats.networkFetches += 1;
-    let blob: Blob | null = null;
+  let blob: Blob | null = null;
 
-    if (!r2DirectCorsBlocked && presignedUrl) {
-      try {
-        blob = await fetchImageBlobFromUrl(presignedUrl);
-      } catch (err: any) {
-        if (err?.status === 403) {
-          try {
-            const refreshedUrl = await refreshPresignedUrl();
-            if (refreshedUrl) {
-              blob = await fetchImageBlobFromUrl(refreshedUrl);
-            }
-          } catch {
-            // Fall through to raw endpoint fallback
+  if (!r2DirectCorsBlocked && presignedUrl) {
+    try {
+      blob = await fetchImageBlobFromUrl(presignedUrl);
+    } catch (err: any) {
+      if (err?.status === 403) {
+        try {
+          const refreshedUrl = await refreshPresignedUrl();
+          if (refreshedUrl) {
+            blob = await fetchImageBlobFromUrl(refreshedUrl);
           }
-        } else if (err instanceof TypeError) {
-          // Cross-origin R2 CORS not enabled for fetch(); use authenticated backend proxy
-          r2DirectCorsBlocked = true;
-          try {
-            window.sessionStorage?.setItem("fs_r2_cors_blocked", "1");
-          } catch {
-            // Ignore
-          }
+        } catch {
+          // Fall through to raw endpoint fallback
+        }
+      } else if (err instanceof TypeError) {
+        r2DirectCorsBlocked = true;
+        try {
+          window.sessionStorage?.setItem("fs_r2_cors_blocked", "1");
+        } catch {
+          // Ignore
         }
       }
     }
+  }
 
-    if (!blob && rawEndpointUrl && authToken) {
+  if (!blob && rawEndpointUrl && authToken) {
+    for (let attempt = 0; attempt < 2; attempt++) {
       try {
         blob = await fetchImageBlobFromUrl(rawEndpointUrl, {
           Authorization: `Bearer ${authToken}`,
         });
+        if (blob) break;
       } catch {
-        blob = null;
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 300));
+        }
       }
     }
+  }
 
-    if (blob) {
-      await saveCachedThumbnailBlob(userId, fileId, thumbnailVersion, blob);
+  if (blob) {
+    await saveCachedThumbnailBlob(userId, fileId, thumbnailVersion, blob);
+  }
+
+  return blob;
+}
+
+function pumpQueue(): void {
+  const isTabHidden = typeof document !== "undefined" && document.hidden;
+  const maxBg = getAdaptiveBackgroundConcurrency();
+
+  pendingQueue.sort((a, b) => a.priority - b.priority);
+
+  while (pendingQueue.length > 0) {
+    const next = pendingQueue[0];
+    const isBg = next.priority === THUMB_PRIORITY.PREFETCH;
+
+    if (isBg) {
+      if (isTabHidden) break;
+      if (cacheStats.activeBackground >= maxBg) break;
+    } else {
+      if (cacheStats.activeForeground >= MAX_FOREGROUND_CONCURRENCY) break;
     }
 
-    return blob;
-  })();
+    pendingQueue.shift();
 
-  inFlightThumbnailFetches.set(dedupeKey, promise);
-  try {
-    return await promise;
-  } finally {
-    inFlightThumbnailFetches.delete(dedupeKey);
+    if (isBg) cacheStats.activeBackground += 1;
+    else cacheStats.activeForeground += 1;
+
+    const totalActive = cacheStats.activeForeground + cacheStats.activeBackground;
+    if (totalActive > cacheStats.maxObservedConcurrency) {
+      cacheStats.maxObservedConcurrency = totalActive;
+    }
+
+    const runPromise = executeThumbnailDownload(next.params)
+      .then((blob) => {
+        next.resolve(blob);
+        return blob;
+      })
+      .catch(() => {
+        next.resolve(null);
+        return null;
+      })
+      .finally(() => {
+        if (isBg) cacheStats.activeBackground = Math.max(0, cacheStats.activeBackground - 1);
+        else cacheStats.activeForeground = Math.max(0, cacheStats.activeForeground - 1);
+        inFlightThumbnailFetches.delete(next.dedupeKey);
+        pumpQueue();
+      });
+
+    inFlightThumbnailFetches.set(next.dedupeKey, runPromise);
   }
+}
+
+/**
+ * Centralized priority-queued thumbnail fetcher + IndexedDB cache writer.
+ * Visible thumbnails (priority 1/2) preempt background prefetching (priority 3).
+ */
+export function fetchAndCacheThumbnailBlob(params: ThumbnailFetchParams): Promise<Blob | null> {
+  const priority = params.priority ?? THUMB_PRIORITY.VISIBLE;
+  const dedupeKey = buildThumbnailCacheKey(params.userId, params.fileId, params.thumbnailVersion);
+
+  const existingInFlight = inFlightThumbnailFetches.get(dedupeKey);
+  if (existingInFlight) return existingInFlight;
+
+  const existingQueued = pendingQueue.find((t) => t.dedupeKey === dedupeKey);
+  if (existingQueued) {
+    if (priority < existingQueued.priority) {
+      existingQueued.priority = priority;
+      existingQueued.params = { ...params, priority };
+      pumpQueue();
+    }
+    return existingQueued.promise;
+  }
+
+  let resolveFn!: (blob: Blob | null) => void;
+  const promise = new Promise<Blob | null>((resolve) => {
+    resolveFn = resolve;
+  });
+
+  pendingQueue.push({
+    dedupeKey,
+    params: { ...params, priority },
+    priority,
+    resolve: resolveFn,
+    promise,
+  });
+
+  pumpQueue();
+  return promise;
 }

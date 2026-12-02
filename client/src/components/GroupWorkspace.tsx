@@ -22,6 +22,7 @@ interface GroupWorkspaceProps {
   hasMoreFiles?: boolean;
   isFetchingMoreFiles?: boolean;
   onLoadMoreFiles?: () => void;
+  onVisibleBatchReach?: (batch: number) => void;
 }
 
 // Category & badge helper
@@ -90,6 +91,7 @@ export function GroupWorkspace({
   hasMoreFiles = false,
   isFetchingMoreFiles = false,
   onLoadMoreFiles,
+  onVisibleBatchReach,
 }: GroupWorkspaceProps) {
   const { showToast } = useToast();
   // Toolbar state
@@ -124,6 +126,7 @@ export function GroupWorkspace({
   const headerMenuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchBoxRef = useRef<HTMLDivElement>(null);
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
   const [searchBoxWidth, setSearchBoxWidth] = useState<number>(300);
 
   // Responsive search placeholder calculation (throttled ResizeObserver)
@@ -176,6 +179,10 @@ export function GroupWorkspace({
       (entries) => {
         if (entries[0]?.isIntersecting) {
           setVisibleCount((prev) => prev + 60);
+          if (onVisibleBatchReach) {
+            const currentBatch = Math.max(2, Math.ceil(files.length / 12));
+            onVisibleBatchReach(currentBatch);
+          }
           if (hasMoreFiles && !isFetchingMoreFiles && onLoadMoreFiles) {
             onLoadMoreFiles();
           }
@@ -451,7 +458,22 @@ export function GroupWorkspace({
       {/* ==============================================================
           C. FILE DISPLAY AREA (Independent Scrollable Container)
           ============================================================== */}
-      <div className="workspace-files-scroll-area">
+      <div
+        ref={scrollAreaRef}
+        className="workspace-files-scroll-area"
+        onScroll={() => {
+          if (!onVisibleBatchReach || files.length <= 12) return;
+          const el = scrollAreaRef.current;
+          if (!el) return;
+          const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
+          const ratio = Math.min(1, Math.max(0, el.scrollTop / maxScroll));
+          const totalBatches = Math.ceil(files.length / 12);
+          const approxBatch = Math.max(1, Math.ceil(ratio * totalBatches));
+          if (approxBatch >= 2) {
+            onVisibleBatchReach(approxBatch);
+          }
+        }}
+      >
         {isLoadingFiles ? (
           <div className="workspace-loading-state">
             <div className="spinner" />

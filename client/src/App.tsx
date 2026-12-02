@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { QueryClient, QueryClientProvider, useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, getAuthToken, getUserInfo, removeAuthToken, setUserInfo, User, Group, FileItem } from "./services/api";
 
@@ -35,6 +35,12 @@ import {
   readUserCache,
   writeUserCache,
 } from "./utils/clientCache";
+import {
+  THUMB_PRIORITY,
+  cancelGroupPrefetch,
+  fetchAndCacheThumbnailBlob,
+  getCachedThumbnailBlob,
+} from "./utils/thumbnailCache";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -392,6 +398,80 @@ export function AppContent() {
     [filesData]
   );
 
+  // Adaptive Background Thumbnail Prefetching (batches of 12)
+  const [visibleBatch, setVisibleBatch] = useState(1);
+  const prevGroupIdRef = useRef<string | null>(null);
+  const prefetchedBatchesRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (prevGroupIdRef.current && prevGroupIdRef.current !== selectedGroupId) {
+      cancelGroupPrefetch(prevGroupIdRef.current);
+    }
+    prevGroupIdRef.current = selectedGroupId;
+    setVisibleBatch(1);
+    prefetchedBatchesRef.current.clear();
+  }, [selectedGroupId]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !userId || !selectedGroupId || activeMemberFilter?.id) return;
+    if (files.length === 0) return;
+
+    const targetBatch = visibleBatch + 1;
+    const batchKey = `${selectedGroupId}:${targetBatch}`;
+    if (prefetchedBatchesRef.current.has(batchKey)) return;
+
+    const timer = window.setTimeout(async () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      const startIdx = (targetBatch - 1) * 12;
+
+      if (files.length <= startIdx) {
+        if (hasMoreFiles && !isFetchingMoreFiles) {
+          void fetchMoreFiles();
+        }
+        return;
+      }
+
+      prefetchedBatchesRef.current.add(batchKey);
+      const batchSlice = files.slice(startIdx, startIdx + 12);
+      const token = getAuthToken();
+
+      for (const f of batchSlice) {
+        if (f.thumbnailStatus !== "completed" || !f.thumbnailUrl) continue;
+        const fId = f.id || f._id;
+        const fVer = f.thumbnailVersion || 1;
+        const alreadyCached = await getCachedThumbnailBlob(userId, fId, fVer, false);
+        if (alreadyCached) continue;
+
+        void fetchAndCacheThumbnailBlob({
+          userId,
+          fileId: fId,
+          groupId: selectedGroupId,
+          thumbnailVersion: fVer,
+          presignedUrl: f.thumbnailUrl,
+          priority: THUMB_PRIORITY.PREFETCH,
+          refreshPresignedUrl: async () => {
+            const refreshed = await api.getThumbnailStatus(fId);
+            return refreshed.thumbnailUrl || null;
+          },
+          rawEndpointUrl: api.getThumbnailRawUrl(fId),
+          authToken: token,
+        });
+      }
+    }, 350);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    isAuthenticated,
+    userId,
+    selectedGroupId,
+    activeMemberFilter?.id,
+    files,
+    visibleBatch,
+    hasMoreFiles,
+    isFetchingMoreFiles,
+    fetchMoreFiles,
+  ]);
+
   // Create Group Mutation
   const createGroupMutation = useMutation({
     mutationFn: (data: { name: string; description: string }) => api.createGroup(data),
@@ -741,6 +821,9 @@ export function AppContent() {
                 if (hasMoreFiles && !isFetchingMoreFiles) {
                   void fetchMoreFiles();
                 }
+              }}
+              onVisibleBatchReach={(batchNum) => {
+                setVisibleBatch((prev) => (batchNum > prev ? batchNum : prev));
               }}
               onClearMemberFilter={() => {
                 setActiveMemberFilter(null);
