@@ -28,7 +28,17 @@ import {
   Layers,
   Clock,
   ChevronDown,
+  ChevronUp,
   Sparkles,
+  Cpu,
+  BarChart3,
+  ArrowRight,
+  User as UserIcon,
+  MessageSquare,
+  Globe,
+  Zap,
+  SlidersHorizontal,
+  Target,
 } from "lucide-react";
 
 import {
@@ -78,6 +88,7 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
   // Interactive Action states
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [previewFile, setPreviewFile] = useState<any>(null);
+  const [showAiUserDetails, setShowAiUserDetails] = useState(false);
 
   // Modals for admin actions
   const [userToDelete, setUserToDelete] = useState<AdminUserItem | null>(null);
@@ -162,6 +173,8 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
   const {
     data: aiData,
     isLoading: isLoadingAI,
+    isError: isErrorAI,
+    error: aiError,
     refetch: refetchAI,
   } = useQuery<AdminAITelemetry>({
     queryKey: ["admin-ai"],
@@ -360,11 +373,11 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
         </button>
 
         <button
-          className={`admin-tab-btn ${activeTab === "ai" ? "active" : ""}`}
+          className={`admin-tab-btn ai-nav-tab ${activeTab === "ai" ? "active" : ""}`}
           onClick={() => setActiveTab("ai")}
         >
           <Sparkles size={15} />
-          <span>AI & Models</span>
+          <span>AI Usage</span>
           {aiData && (
             <span className="tab-count-badge orange">{aiData.models.length}</span>
           )}
@@ -1243,268 +1256,404 @@ export function AdminPage({ user, onNavigate }: AdminPageProps) {
             TAB 6: AI MODELS, TOKEN LIMITS & TELEMETRY
             ============================================================== */}
         {activeTab === "ai" && (
-          <div className="admin-tab-content">
-            {isLoadingAI || !aiData ? (
+          <div className="admin-tab-content ai-usage-dashboard">
+            {isLoadingAI ? (
               <div className="admin-loading-card">
                 <div className="spinner" />
                 <span>Loading AI models & token telemetry...</span>
               </div>
+            ) : isErrorAI || !aiData ? (
+              <div className="ai-panel">
+                <div className="ai-empty-box">
+                  {(aiError as Error)?.message || "Failed to load AI usage telemetry. Click Refresh to retry."}
+                </div>
+              </div>
             ) : (
-              <>
-                <div className="admin-kpi-grid">
-                  <div className="admin-kpi-card">
-                    <div className="kpi-icon-box indigo">
-                      <Sparkles size={20} />
-                    </div>
-                    <div className="kpi-content">
-                      <span className="kpi-label">Active Provider & Default Model</span>
-                      <strong className="kpi-value" style={{ fontSize: "18px" }}>
-                        {aiData.config.defaultModel}
-                      </strong>
-                      <span className="kpi-sub">
-                        {aiData.config.provider.toUpperCase()} · {aiData.config.paidTierEnabled ? "Paid Tier" : "Free Tier"} · {aiData.config.killSwitchActive ? "PAUSED" : "Active"}
-                      </span>
-                    </div>
-                  </div>
+              (() => {
+                const tokenPct = (aiData.todayUsage.totalTokens / Math.max(1, aiData.limits.globalDailyTokens)) * 100;
+                const providerLabel =
+                  aiData.config.provider.toLowerCase() === "gemini"
+                    ? "Google Gemini"
+                    : aiData.config.provider.toUpperCase();
 
-                  <div className="admin-kpi-card">
-                    <div className="kpi-icon-box emerald">
-                      <TrendingUp size={20} />
-                    </div>
-                    <div className="kpi-content">
-                      <span className="kpi-label">Today's Global Tokens ({aiData.dateKey})</span>
-                      <strong className="kpi-value">
-                        {aiData.todayUsage.totalTokens.toLocaleString()}
-                      </strong>
-                      <span className="kpi-sub">
-                        Limit: {aiData.limits.globalDailyTokens.toLocaleString()} / day ({((aiData.todayUsage.totalTokens / Math.max(1, aiData.limits.globalDailyTokens)) * 100).toFixed(1)}%)
-                      </span>
-                    </div>
-                  </div>
+                return (
+                  <>
+                    {/* 1. TOP METRICS CARDS */}
+                    <div className="ai-kpi-grid">
+                      <div className="ai-kpi-card">
+                        <div className="ai-kpi-icon-box">
+                          <Cpu size={20} />
+                        </div>
+                        <div className="ai-kpi-body">
+                          <span className="ai-kpi-label">AI Provider & Default Model</span>
+                          <div className="ai-kpi-value-row">
+                            <strong className="ai-kpi-value">{aiData.config.defaultModel}</strong>
+                            <span className={`ai-status-pill ${aiData.config.killSwitchActive ? "paused" : "active"}`}>
+                              {aiData.config.killSwitchActive ? "Paused" : "Active"}
+                            </span>
+                          </div>
+                          <span className="ai-kpi-sub">
+                            {providerLabel} · {aiData.config.paidTierEnabled ? "Paid Tier" : "Free Tier"}
+                          </span>
+                        </div>
+                      </div>
 
-                  <div className="admin-kpi-card">
-                    <div className="kpi-icon-box amber">
-                      <Activity size={20} />
-                    </div>
-                    <div className="kpi-content">
-                      <span className="kpi-label">Today's AI Requests</span>
-                      <strong className="kpi-value">
-                        {aiData.todayUsage.requestCount} / {aiData.limits.globalDailyRequests}
-                      </strong>
-                      <span className="kpi-sub">
-                        {aiData.todayUsage.analysisRequests} analyses · {aiData.todayUsage.chatRequests} chat turns
-                      </span>
-                    </div>
-                  </div>
+                      <div className="ai-kpi-card">
+                        <div className="ai-kpi-icon-box">
+                          <Layers size={20} />
+                        </div>
+                        <div className="ai-kpi-body">
+                          <span className="ai-kpi-label">Today's Global Token Usage</span>
+                          <div className="ai-kpi-value-row">
+                            <strong className="ai-kpi-value">
+                              {aiData.todayUsage.totalTokens.toLocaleString()} / {aiData.limits.globalDailyTokens.toLocaleString()}
+                            </strong>
+                            <span className="ai-kpi-pct">({tokenPct.toFixed(1)}%)</span>
+                          </div>
+                          <div className="ai-progress-track" role="progressbar" aria-valuenow={Math.min(100, Number(tokenPct.toFixed(1)))} aria-valuemin={0} aria-valuemax={100}>
+                            <div
+                              className="ai-progress-fill"
+                              style={{ width: `${Math.min(100, tokenPct)}%` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
 
-                  <div className="admin-kpi-card">
-                    <div className="kpi-icon-box purple">
-                      <Layers size={20} />
-                    </div>
-                    <div className="kpi-content">
-                      <span className="kpi-label">All-Time AI Footprint</span>
-                      <strong className="kpi-value">
-                        {aiData.allTimeStats.totalTokens.toLocaleString()} tok
-                      </strong>
-                      <span className="kpi-sub">
-                        {aiData.allTimeStats.totalAnalyses} analyses · {aiData.allTimeStats.totalChunks} RAG chunks · ${aiData.allTimeStats.estimatedCostUsd.toFixed(4)} est.
-                      </span>
-                    </div>
-                  </div>
-                </div>
+                      <div className="ai-kpi-card">
+                        <div className="ai-kpi-icon-box">
+                          <Activity size={20} />
+                        </div>
+                        <div className="ai-kpi-body">
+                          <span className="ai-kpi-label">Today's AI Requests</span>
+                          <div className="ai-kpi-value-row">
+                            <strong className="ai-kpi-value">
+                              {aiData.todayUsage.requestCount.toLocaleString()} / {aiData.limits.globalDailyRequests.toLocaleString()}
+                            </strong>
+                          </div>
+                          <span className="ai-kpi-sub">
+                            {aiData.todayUsage.analysisRequests} analyses · {aiData.todayUsage.chatRequests} chat turns
+                          </span>
+                        </div>
+                      </div>
 
-                {/* Configuration & Token Limits */}
-                <div className="admin-card" style={{ marginTop: "18px" }}>
-                  <div className="admin-card-header">
-                    <div>
-                      <h3>AI Quotas, Token Limits & Concurrency</h3>
-                      <p>Enforced server-side in aiUsageService.js and geminiProvider.js</p>
+                      <div className="ai-kpi-card">
+                        <div className="ai-kpi-icon-box">
+                          <Layers size={20} />
+                        </div>
+                        <div className="ai-kpi-body">
+                          <span className="ai-kpi-label">All-Time AI Footprint</span>
+                          <div className="ai-kpi-value-row">
+                            <strong className="ai-kpi-value">
+                              {aiData.allTimeStats.totalTokens.toLocaleString()} tokens
+                            </strong>
+                          </div>
+                          <span className="ai-kpi-sub">
+                            {aiData.allTimeStats.totalChunks.toLocaleString()} RAG chunks · ${aiData.allTimeStats.estimatedCostUsd.toFixed(4)} est.
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <div className="admin-table-wrapper">
-                    <table className="admin-table">
-                      <thead>
-                        <tr>
-                          <th>Setting</th>
-                          <th>Configured Limit</th>
-                          <th>Scope</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr>
-                          <td><strong>Per-User Daily Token Limit</strong></td>
-                          <td>{aiData.limits.userDailyTokens.toLocaleString()} tokens</td>
-                          <td>Per user / UTC day (AI_DAILY_USER_TOKEN_LIMIT)</td>
-                        </tr>
-                        <tr>
-                          <td><strong>Per-User Daily Request Limit</strong></td>
-                          <td>{aiData.limits.userDailyRequests.toLocaleString()} requests</td>
-                          <td>Analysis + Chat requests / UTC day (AI_DAILY_USER_LIMIT)</td>
-                        </tr>
-                        <tr>
-                          <td><strong>Global Daily Token Budget</strong></td>
-                          <td>{aiData.limits.globalDailyTokens.toLocaleString()} tokens</td>
-                          <td>All users combined / UTC day (AI_GLOBAL_DAILY_TOKEN_LIMIT)</td>
-                        </tr>
-                        <tr>
-                          <td><strong>Global Daily Request Limit</strong></td>
-                          <td>{aiData.limits.globalDailyRequests.toLocaleString()} requests</td>
-                          <td>All users combined / UTC day (AI_GLOBAL_DAILY_REQUEST_LIMIT)</td>
-                        </tr>
-                        <tr>
-                          <td><strong>Gemini RPM Queue Limit</strong></td>
-                          <td>{aiData.config.maxRpm} req / min</td>
-                          <td>Sliding-window rate limiter (GEMINI_MAX_RPM)</td>
-                        </tr>
-                        <tr>
-                          <td><strong>Concurrency & Pricing Estimate</strong></td>
-                          <td>{aiData.config.chatConcurrency} chat · {aiData.config.workerConcurrency} worker</td>
-                          <td>${aiData.config.pricingPer1MTokens.inputUsd.toFixed(2)}/1M input · ${aiData.config.pricingPer1MTokens.outputUsd.toFixed(2)}/1M output</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
 
-                {/* Configured AI Models & Fallback Chain */}
-                <div className="admin-card" style={{ marginTop: "18px" }}>
-                  <div className="admin-card-header">
-                    <div>
-                      <h3>Configured AI Models & Fallback Chain</h3>
-                      <p>Primary model and automatic fallback models used for document analysis, OCR, and RAG chat</p>
-                    </div>
-                  </div>
-                  <div className="admin-table-wrapper">
-                    <table className="admin-table">
-                      <thead>
-                        <tr>
-                          <th>Model ID</th>
-                          <th>Provider</th>
-                          <th>Role</th>
-                          <th>Tier</th>
-                          <th>Status</th>
-                          <th>RPM Limit</th>
-                          <th>Est. Input / Output (per 1M)</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {aiData.models.map((m) => (
-                          <tr key={m.id}>
-                            <td><code>{m.id}</code></td>
-                            <td>{m.provider}</td>
-                            <td>
-                              <span className={`admin-badge ${m.role === "Primary" ? "active" : "info"}`}>
-                                {m.role}
-                              </span>
-                            </td>
-                            <td>{m.tier}</td>
-                            <td>
-                              <span className={`admin-badge ${m.allowed ? "active" : "danger"}`}>
-                                {m.allowed ? "Allowed" : "Blocked"}
-                              </span>
-                            </td>
-                            <td>{m.rpmLimit} RPM</td>
-                            <td>${m.inputCostPer1MUsd.toFixed(2)} / ${m.outputCostPer1MUsd.toFixed(2)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+                    {/* 2. AI QUOTAS, TOKEN LIMITS & CONCURRENCY */}
+                    <section className="ai-panel">
+                      <div className="ai-panel-header">
+                        <div className="ai-panel-title-group">
+                          <div className="ai-panel-icon">
+                            <BarChart3 size={20} />
+                          </div>
+                          <div>
+                            <h3 className="ai-panel-title">AI Quotas, Token Limits & Concurrency</h3>
+                            <p className="ai-panel-subtitle">
+                              Enforced server-side in aiUsageService.js and geminiProvider.js
+                            </p>
+                          </div>
+                        </div>
+                      </div>
 
-                {/* Today's Top AI Users */}
-                <div className="admin-card" style={{ marginTop: "18px" }}>
-                  <div className="admin-card-header">
-                    <div>
-                      <h3>Today's AI Usage by User ({aiData.dateKey})</h3>
-                      <p>Top users by daily token consumption ({aiData.allTimeStats.totalConversations} conversations · {aiData.allTimeStats.totalMessages} messages all-time)</p>
-                    </div>
-                  </div>
-                  {aiData.topUsersToday.length === 0 ? (
-                    <div className="admin-empty-state">No AI requests recorded today yet.</div>
-                  ) : (
-                    <div className="admin-table-wrapper">
-                      <table className="admin-table">
-                        <thead>
-                          <tr>
-                            <th>User</th>
-                            <th>Requests (Analysis / Chat)</th>
-                            <th>Input Tokens</th>
-                            <th>Output Tokens</th>
-                            <th>Total Tokens</th>
-                            <th>Quota Used</th>
-                            <th>Est. Cost</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {aiData.topUsersToday.map((u) => (
-                            <tr key={String(u.userId)}>
-                              <td>
-                                <strong>{u.name}</strong>
-                                {u.email && <div style={{ fontSize: "12px", color: "#A0A0A0" }}>{u.email}</div>}
-                              </td>
-                              <td>{u.requestCount} ({u.analysisRequests} / {u.chatRequests})</td>
-                              <td>{u.inputTokens.toLocaleString()}</td>
-                              <td>{u.outputTokens.toLocaleString()}</td>
-                              <td><strong>{u.totalTokens.toLocaleString()}</strong></td>
-                              <td>{((u.totalTokens / Math.max(1, aiData.limits.userDailyTokens)) * 100).toFixed(1)}%</td>
-                              <td>${u.estimatedCostUsd.toFixed(4)}</td>
+                      <div className="ai-table-scroll">
+                        <table className="ai-table">
+                          <thead>
+                            <tr>
+                              <th>
+                                <span className="ai-th-inner">
+                                  <SlidersHorizontal size={13} className="ai-th-icon" />
+                                  <span>Setting</span>
+                                </span>
+                              </th>
+                              <th>
+                                <span className="ai-th-inner">
+                                  <Layers size={13} className="ai-th-icon" />
+                                  <span>Configured Limit</span>
+                                </span>
+                              </th>
+                              <th>
+                                <span className="ai-th-inner">
+                                  <Target size={13} className="ai-th-icon" />
+                                  <span>Scope</span>
+                                </span>
+                              </th>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-
-                {/* Recent Document Analyses */}
-                <div className="admin-card" style={{ marginTop: "18px" }}>
-                  <div className="admin-card-header">
-                    <div>
-                      <h3>Recent AI Document Analyses</h3>
-                      <p>
-                        Completed: {aiData.allTimeStats.analysisCounts.completed || 0} · Queued/Running: {(aiData.allTimeStats.analysisCounts.queued || 0) + (aiData.allTimeStats.analysisCounts.extracting || 0) + (aiData.allTimeStats.analysisCounts.analyzing || 0)} · Failed: {aiData.allTimeStats.analysisCounts.failed || 0}
-                      </p>
-                    </div>
-                  </div>
-                  {aiData.recentAnalyses.length === 0 ? (
-                    <div className="admin-empty-state">No AI document analyses recorded yet.</div>
-                  ) : (
-                    <div className="admin-table-wrapper">
-                      <table className="admin-table">
-                        <thead>
-                          <tr>
-                            <th>File</th>
-                            <th>Group</th>
-                            <th>Model</th>
-                            <th>Status</th>
-                            <th>Pages / Chunks</th>
-                            <th>Tokens</th>
-                            <th>Est. Cost</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {aiData.recentAnalyses.map((a) => (
-                            <tr key={a.id}>
-                              <td><strong>{a.fileName}</strong></td>
-                              <td>{a.groupName}</td>
-                              <td><code>{a.model}</code></td>
+                          </thead>
+                          <tbody>
+                            <tr>
                               <td>
-                                <span className={`admin-badge ${a.status === "completed" ? "active" : a.status === "failed" ? "danger" : "info"}`}>
-                                  {a.status}
+                                <span className="ai-setting-cell">
+                                  <UserIcon size={15} className="ai-setting-icon" />
+                                  <span>Per-User Daily Token Limit</span>
                                 </span>
                               </td>
-                              <td>{a.totalPages}p · {a.chunkCount} chunks{a.ocrUsed ? " · OCR" : ""}</td>
-                              <td>{a.totalTokens.toLocaleString()}</td>
-                              <td>${a.estimatedCostUsd.toFixed(4)}</td>
+                              <td>{aiData.limits.userDailyTokens.toLocaleString()} tokens</td>
+                              <td className="ai-table-muted">Per user / UTC day (AI_DAILY_USER_TOKEN_LIMIT)</td>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              </>
+                            <tr>
+                              <td>
+                                <span className="ai-setting-cell">
+                                  <MessageSquare size={15} className="ai-setting-icon" />
+                                  <span>Per-User Daily Request Limit</span>
+                                </span>
+                              </td>
+                              <td>{aiData.limits.userDailyRequests.toLocaleString()} requests</td>
+                              <td className="ai-table-muted">Analysis + Chat requests / UTC day (AI_DAILY_USER_LIMIT)</td>
+                            </tr>
+                            <tr>
+                              <td>
+                                <span className="ai-setting-cell">
+                                  <Users size={15} className="ai-setting-icon" />
+                                  <span>Global Daily Token Budget</span>
+                                </span>
+                              </td>
+                              <td>{aiData.limits.globalDailyTokens.toLocaleString()} tokens</td>
+                              <td className="ai-table-muted">All users combined / UTC day (AI_GLOBAL_DAILY_TOKEN_LIMIT)</td>
+                            </tr>
+                            <tr>
+                              <td>
+                                <span className="ai-setting-cell">
+                                  <Globe size={15} className="ai-setting-icon" />
+                                  <span>Global Daily Request Limit</span>
+                                </span>
+                              </td>
+                              <td>{aiData.limits.globalDailyRequests.toLocaleString()} requests</td>
+                              <td className="ai-table-muted">All users combined / UTC day (AI_GLOBAL_DAILY_REQUEST_LIMIT)</td>
+                            </tr>
+                            <tr>
+                              <td>
+                                <span className="ai-setting-cell">
+                                  <Zap size={15} className="ai-setting-icon" />
+                                  <span>Gemini RPM Queue Limit</span>
+                                </span>
+                              </td>
+                              <td>{aiData.config.maxRpm} req / min</td>
+                              <td className="ai-table-muted">Sliding-window rate limiter (GEMINI_MAX_RPM)</td>
+                            </tr>
+                            <tr>
+                              <td>
+                                <span className="ai-setting-cell">
+                                  <Layers size={15} className="ai-setting-icon" />
+                                  <span>Concurrency & Pricing Estimate</span>
+                                </span>
+                              </td>
+                              <td>{aiData.config.chatConcurrency} chat · {aiData.config.workerConcurrency} worker</td>
+                              <td className="ai-table-muted">
+                                ${aiData.config.pricingPer1MTokens.inputUsd.toFixed(2)}/1M input · ${aiData.config.pricingPer1MTokens.outputUsd.toFixed(2)}/1M output
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+
+                    {/* 3. CONFIGURED AI MODELS & FALLBACK CHAIN */}
+                    <section className="ai-panel">
+                      <div className="ai-panel-header">
+                        <div className="ai-panel-title-group">
+                          <div className="ai-panel-icon">
+                            <Layers size={20} />
+                          </div>
+                          <div>
+                            <h3 className="ai-panel-title">Configured AI Models & Fallback Chain</h3>
+                            <p className="ai-panel-subtitle">
+                              Primary model and automatic fallback models used for document analysis, OCR, and RAG chat
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="ai-table-scroll">
+                        <table className="ai-table">
+                          <thead>
+                            <tr>
+                              <th>#</th>
+                              <th>Model ID</th>
+                              <th>Provider</th>
+                              <th>Role</th>
+                              <th>Tier</th>
+                              <th>Status</th>
+                              <th>RPM Limit</th>
+                              <th>Est. Input / Output (per 1M)</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {aiData.models.map((m, idx) => {
+                              const isGoogle = m.provider.toLowerCase().includes("google") || m.provider.toLowerCase().includes("gemini");
+                              const isPrimary = m.role === "Primary";
+                              return (
+                                <tr key={m.id}>
+                                  <td>
+                                    <span className="ai-num-badge">{idx + 1}</span>
+                                  </td>
+                                  <td>
+                                    <span className="ai-model-code">{m.id}</span>
+                                  </td>
+                                  <td>
+                                    <span className="ai-provider-cell">
+                                      {isGoogle && (
+                                        <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+                                          <path fill="#EA4335" d="M12 5c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 1.09 14.97 0 12 0 7.31 0 3.26 2.69 1.29 6.61l3.66 2.84C5.82 6.86 8.66 5 12 5z" />
+                                          <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.7 2.87c2.16-2 3.72-4.94 3.72-8.69z" />
+                                          <path fill="#FBBC05" d="M4.95 14.55A7.19 7.19 0 0 1 4.57 12c0-.89.16-1.75.38-2.55L1.29 6.61A11.96 11.96 0 0 0 0 12c0 1.94.46 3.77 1.29 5.39l3.66-2.84z" />
+                                          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.7-2.87c-1.08.72-2.45 1.16-4.23 1.16-3.34 0-6.18-1.86-7.05-4.45l-3.66 2.84C3.26 21.31 7.31 24 12 24z" />
+                                        </svg>
+                                      )}
+                                      <span>{m.provider}</span>
+                                    </span>
+                                  </td>
+                                  <td>
+                                    <span className={`ai-role-badge ${isPrimary ? "primary" : "fallback"}`}>
+                                      {m.role}
+                                    </span>
+                                  </td>
+                                  <td>{m.tier}</td>
+                                  <td>
+                                    <span className={`ai-allowed-status ${m.allowed ? "allowed" : "blocked"}`}>
+                                      <span className={`ai-status-dot ${m.allowed ? "allowed" : "blocked"}`} />
+                                      <span>{m.allowed ? "Allowed" : "Blocked"}</span>
+                                    </span>
+                                  </td>
+                                  <td>{m.rpmLimit} RPM</td>
+                                  <td>${m.inputCostPer1MUsd.toFixed(2)} / ${m.outputCostPer1MUsd.toFixed(2)}</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+
+                    {/* 4. TODAY'S AI USAGE BY USER + EXPANDABLE DETAILS */}
+                    <section className="ai-panel">
+                      <div className="ai-panel-header">
+                        <div className="ai-panel-title-group">
+                          <div className="ai-panel-icon">
+                            <Users size={20} />
+                          </div>
+                          <div>
+                            <h3 className="ai-panel-title">Today's AI Usage by User ({aiData.dateKey})</h3>
+                            <p className="ai-panel-subtitle">
+                              Top users by daily token consumption ({aiData.allTimeStats.totalConversations} conversations · {aiData.allTimeStats.totalMessages} messages all-time)
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          className="ai-btn-view-details"
+                          onClick={() => setShowAiUserDetails((prev) => !prev)}
+                          aria-expanded={showAiUserDetails}
+                        >
+                          <span>{showAiUserDetails ? "Hide Details" : "View Details"}</span>
+                          {showAiUserDetails ? <ChevronUp size={15} /> : <ArrowRight size={15} />}
+                        </button>
+                      </div>
+
+                      {showAiUserDetails && (
+                        <div className="ai-details-drawer">
+                          <div>
+                            <h4 className="ai-subpanel-title">Daily User Breakdown</h4>
+                            {aiData.topUsersToday.length === 0 ? (
+                              <div className="ai-empty-box">No AI requests recorded today yet.</div>
+                            ) : (
+                              <div className="ai-table-scroll">
+                                <table className="ai-table">
+                                  <thead>
+                                    <tr>
+                                      <th>User</th>
+                                      <th>Requests (Analysis / Chat)</th>
+                                      <th>Input Tokens</th>
+                                      <th>Output Tokens</th>
+                                      <th>Total Tokens</th>
+                                      <th>Quota Used</th>
+                                      <th>Est. Cost</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {aiData.topUsersToday.map((u) => (
+                                      <tr key={String(u.userId)}>
+                                        <td>
+                                          <strong>{u.name}</strong>
+                                          {u.email && <div style={{ fontSize: "12px", color: "#A0A0A0" }}>{u.email}</div>}
+                                        </td>
+                                        <td>{u.requestCount} ({u.analysisRequests} / {u.chatRequests})</td>
+                                        <td>{u.inputTokens.toLocaleString()}</td>
+                                        <td>{u.outputTokens.toLocaleString()}</td>
+                                        <td><strong>{u.totalTokens.toLocaleString()}</strong></td>
+                                        <td>{((u.totalTokens / Math.max(1, aiData.limits.userDailyTokens)) * 100).toFixed(1)}%</td>
+                                        <td>${u.estimatedCostUsd.toFixed(4)}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+                          </div>
+
+                          <div>
+                            <h4 className="ai-subpanel-title">Recent AI Document Analyses</h4>
+                            <p className="ai-subpanel-subtitle">
+                              Completed: {aiData.allTimeStats.analysisCounts.completed || 0} · Queued/Running: {(aiData.allTimeStats.analysisCounts.queued || 0) + (aiData.allTimeStats.analysisCounts.extracting || 0) + (aiData.allTimeStats.analysisCounts.analyzing || 0)} · Failed: {aiData.allTimeStats.analysisCounts.failed || 0}
+                            </p>
+                            {aiData.recentAnalyses.length === 0 ? (
+                              <div className="ai-empty-box">No AI document analyses recorded yet.</div>
+                            ) : (
+                              <div className="ai-table-scroll">
+                                <table className="ai-table">
+                                  <thead>
+                                    <tr>
+                                      <th>File</th>
+                                      <th>Group</th>
+                                      <th>Model</th>
+                                      <th>Status</th>
+                                      <th>Pages / Chunks</th>
+                                      <th>Tokens</th>
+                                      <th>Est. Cost</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {aiData.recentAnalyses.map((a) => (
+                                      <tr key={a.id}>
+                                        <td><strong>{a.fileName}</strong></td>
+                                        <td className="ai-table-muted">{a.groupName}</td>
+                                        <td><span className="ai-model-code">{a.model}</span></td>
+                                        <td>
+                                          <span className={`admin-badge ${a.status === "completed" ? "active" : a.status === "failed" ? "danger" : "info"}`}>
+                                            {a.status}
+                                          </span>
+                                        </td>
+                                        <td>{a.totalPages}p · {a.chunkCount} chunks{a.ocrUsed ? " · OCR" : ""}</td>
+                                        <td>{a.totalTokens.toLocaleString()}</td>
+                                        <td>${a.estimatedCostUsd.toFixed(4)}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </section>
+                  </>
+                );
+              })()
             )}
           </div>
         )}
