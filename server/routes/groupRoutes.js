@@ -389,16 +389,20 @@ router.delete('/:id', requireAuth, async (req, res) => {
   }
 });
 
-// 9. Get Group Activity
+// 9. Get Group Activity (Group Admin Only)
 router.get('/:id/activity', requireAuth, async (req, res) => {
   try {
-    const isMember = await GroupMember.findOne({
+    const callerMembership = await GroupMember.findOne({
       userId: req.user.id,
       groupId: req.params.id,
     });
 
-    if (!isMember) {
+    if (!callerMembership) {
       return res.status(403).json({ message: 'You are not a member of this group' });
+    }
+
+    if (callerMembership.role !== 'admin') {
+      return res.status(403).json({ message: 'Only group admins can view group activity' });
     }
 
     const activities = await Activity.find({ groupId: req.params.id })

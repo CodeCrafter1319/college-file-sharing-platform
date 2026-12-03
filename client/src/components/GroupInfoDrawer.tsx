@@ -1,7 +1,21 @@
 import React, { useState, useEffect } from "react";
-import { Icon, Avatar } from "./Icons";
+import {
+  X,
+  ArrowLeft,
+  Folder,
+  Users,
+  Link2,
+  Copy,
+  Check,
+  Share2,
+  Layers,
+  Activity,
+  Settings,
+  ChevronRight,
+  Trash2,
+} from "lucide-react";
+import { Avatar } from "./Icons";
 import { Group, FileItem, GroupMemberItem, ActivityItem, User, api } from "../services/api";
-import { getGroupVisual } from "./LeftSidebar";
 import { getFileCategoryInfo, formatCardTime } from "./GroupWorkspace";
 import { useToast } from "./Toast/ToastContext";
 
@@ -11,7 +25,7 @@ interface GroupInfoDrawerProps {
   group: Group | null;
   files: FileItem[];
   currentUser: User | null;
-  onSelectMemberFilter?: (member: { id: string; name: string }) => void;
+  onSelectMemberFilter?: (member: { id: string; name: string; avatar?: string }) => void;
   onDeleteGroupClick: () => void;
   onGroupUpdated: () => void;
   onPreviewFile: (file: FileItem) => void;
@@ -29,11 +43,14 @@ export function GroupInfoDrawer({
   onPreviewFile,
 }: GroupInfoDrawerProps) {
   const { showToast } = useToast();
-  const [activeSubView, setActiveSubView] = useState<"overview" | "media" | "members" | "activity" | "settings">("overview");
+  const [activeSubView, setActiveSubView] = useState<
+    "overview" | "media" | "members" | "activity" | "settings"
+  >("overview");
   const [members, setMembers] = useState<GroupMemberItem[]>([]);
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
   const [loadingActivity, setLoadingActivity] = useState(false);
+  const [activityError, setActivityError] = useState("");
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -53,15 +70,24 @@ export function GroupInfoDrawer({
       setEditDesc(group.description || "");
     }
     setActiveSubView("overview");
+    setActivityError("");
   }, [groupId, isOpen]);
 
-  // Fetch members when group or members view opens
+  // Guard against non-admins staying on activity view if role changes
+  useEffect(() => {
+    if (!isAdmin && activeSubView === "activity") {
+      setActiveSubView("overview");
+    }
+  }, [isAdmin, activeSubView]);
+
+  // Fetch members when group or drawer opens
   useEffect(() => {
     if (!groupId || !isOpen) return;
 
     let isMounted = true;
     setLoadingMembers(true);
-    api.getGroupMembers(groupId)
+    api
+      .getGroupMembers(groupId)
       .then((data) => {
         if (isMounted) setMembers(data);
       })
@@ -77,18 +103,22 @@ export function GroupInfoDrawer({
     };
   }, [groupId, isOpen]);
 
-  // Fetch activities when activity view is opened
+  // Fetch activities when admin opens activity view
   useEffect(() => {
-    if (!groupId || !isOpen || activeSubView !== "activity") return;
+    if (!groupId || !isOpen || activeSubView !== "activity" || !isAdmin) return;
 
     let isMounted = true;
     setLoadingActivity(true);
-    api.getGroupActivity(groupId)
+    setActivityError("");
+    api
+      .getGroupActivity(groupId)
       .then((data) => {
         if (isMounted) setActivities(data);
       })
-      .catch((err) => {
-        console.error("Failed to load activities:", err);
+      .catch((err: any) => {
+        if (isMounted) {
+          setActivityError(err?.message || "Failed to load group activity.");
+        }
       })
       .finally(() => {
         if (isMounted) setLoadingActivity(false);
@@ -97,11 +127,12 @@ export function GroupInfoDrawer({
     return () => {
       isMounted = false;
     };
-  }, [groupId, isOpen, activeSubView]);
+  }, [groupId, isOpen, activeSubView, isAdmin]);
 
   if (!group || !isOpen) return null;
 
-  const { icon, bg, color } = getGroupVisual(group.name);
+  const memberCount = members.length || group.memberCount || 1;
+  const spacedInviteCode = group.inviteCode.split("").join(" ");
 
   // Copy code handler
   const handleCopyCode = async () => {
@@ -110,7 +141,11 @@ export function GroupInfoDrawer({
       setCopiedCode(true);
       setTimeout(() => setCopiedCode(false), 2000);
     } catch {
-      // fallback
+      showToast({
+        type: "error",
+        title: "Copy failed",
+        message: "Unable to copy invitation code to clipboard.",
+      });
     }
   };
 
@@ -130,9 +165,13 @@ export function GroupInfoDrawer({
         setTimeout(() => setCopiedLink(false), 2000);
       }
     } catch {
-      await navigator.clipboard.writeText(inviteLink);
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2000);
+      try {
+        await navigator.clipboard.writeText(inviteLink);
+        setCopiedLink(true);
+        setTimeout(() => setCopiedLink(false), 2000);
+      } catch {
+        // user cancelled share sheet cleanly
+      }
     }
   };
 
@@ -189,29 +228,37 @@ export function GroupInfoDrawer({
   }, {} as Record<string, number>);
 
   return (
-    <aside className="fileshare-group-info-drawer">
+    <aside className="fileshare-group-info-drawer" aria-label="Group Information">
       {/* Drawer Top Bar */}
       <div className="drawer-top-header">
-        {activeSubView !== "overview" ? (
-          <button
-            className="drawer-back-btn"
-            onClick={() => setActiveSubView("overview")}
-            aria-label="Back to overview"
-          >
-            <Icon name="arrowLeft" size={18} />
-          </button>
-        ) : null}
+        <div className="drawer-top-left">
+          {activeSubView !== "overview" && (
+            <button
+              type="button"
+              className="drawer-back-btn"
+              onClick={() => setActiveSubView("overview")}
+              aria-label="Back to overview"
+            >
+              <ArrowLeft size={17} />
+            </button>
+          )}
 
-        <h3 className="drawer-title">
-          {activeSubView === "overview" && "Group Info"}
-          {activeSubView === "media" && "Media, Links & Files"}
-          {activeSubView === "members" && `Members (${members.length})`}
-          {activeSubView === "activity" && "Group Activity"}
-          {activeSubView === "settings" && "Group Settings"}
-        </h3>
+          <h3 className="drawer-title">
+            {activeSubView === "overview" && "Group Info"}
+            {activeSubView === "media" && "Media, Links and Files"}
+            {activeSubView === "members" && `Members (${memberCount})`}
+            {activeSubView === "activity" && isAdmin && "Group Activity"}
+            {activeSubView === "settings" && "Group Settings"}
+          </h3>
+        </div>
 
-        <button className="drawer-close-btn" onClick={onClose} aria-label="Close group info">
-          <Icon name="x" size={18} />
+        <button
+          type="button"
+          className="drawer-close-btn"
+          onClick={onClose}
+          aria-label="Close group info"
+        >
+          <X size={18} />
         </button>
       </div>
 
@@ -222,144 +269,222 @@ export function GroupInfoDrawer({
             ============================================================== */}
         {activeSubView === "overview" && (
           <div className="drawer-overview-container">
-            {/* A. Group Profile */}
+            {/* A. Group Identity Section + Subtle Monochrome Wave */}
             <div className="group-profile-card">
-              <div
-                className="group-large-avatar"
-                style={{ backgroundColor: bg, color: color }}
-              >
-                <Icon name={icon} size={36} />
+              <div className="drawer-identity-wave" aria-hidden="true">
+                <svg viewBox="0 0 360 180" preserveAspectRatio="none" fill="none">
+                  <defs>
+                    <linearGradient id="gi-wave-fill-1" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stopColor="#26262B" stopOpacity="0.45" />
+                      <stop offset="55%" stopColor="#1B1B1F" stopOpacity="0.32" />
+                      <stop offset="100%" stopColor="#0F0F0F" stopOpacity="0" />
+                    </linearGradient>
+                    <linearGradient id="gi-wave-rim-1" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stopColor="#52525B" stopOpacity="0.05" />
+                      <stop offset="30%" stopColor="#63636E" stopOpacity="0.32" />
+                      <stop offset="68%" stopColor="#52525B" stopOpacity="0.26" />
+                      <stop offset="100%" stopColor="#3F3F46" stopOpacity="0.05" />
+                    </linearGradient>
+                    <linearGradient id="gi-wave-rim-2" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stopColor="#3F3F46" stopOpacity="0.02" />
+                      <stop offset="50%" stopColor="#52525B" stopOpacity="0.22" />
+                      <stop offset="100%" stopColor="#27272A" stopOpacity="0.02" />
+                    </linearGradient>
+                  </defs>
+                  <path
+                    d="M-10,118 C65,78 145,134 235,96 C290,72 330,48 370,22 L370,180 L-10,180 Z"
+                    fill="url(#gi-wave-fill-1)"
+                  />
+                  <path
+                    d="M-10,118 C65,78 145,134 235,96 C290,72 330,48 370,22"
+                    stroke="url(#gi-wave-rim-1)"
+                    strokeWidth="1.25"
+                  />
+                  <path
+                    d="M-10,136 C85,104 170,148 265,112 C310,95 340,78 370,62"
+                    stroke="url(#gi-wave-rim-2)"
+                    strokeWidth="1"
+                  />
+                </svg>
               </div>
 
-              <h2 className="group-profile-name" title={group.name}>
-                {group.name}
-              </h2>
-
-              {/* Group Description */}
-              {group.description ? (
-                <div className="group-description-box">
-                  <Icon name="fileText" size={16} className="desc-icon" />
-                  <p>{group.description}</p>
+              <div className="group-identity-inner">
+                <div className="group-large-avatar" aria-hidden="true">
+                  <Folder size={26} strokeWidth={2} />
                 </div>
-              ) : null}
+
+                <h2 className="group-profile-name" title={group.name}>
+                  {group.name}
+                </h2>
+
+                {group.description ? (
+                  <p className="group-profile-description">{group.description}</p>
+                ) : null}
+
+                <div className="group-identity-badges">
+                  <span className="group-members-count-pill">
+                    <Users size={13} aria-hidden="true" />
+                    <span>
+                      {memberCount} {memberCount === 1 ? "Member" : "Members"}
+                    </span>
+                  </span>
+                </div>
+              </div>
             </div>
 
-            {/* B. Permanent Invitation Code */}
-            <div className="group-invite-section">
-              <div className="invite-section-header">
-                <Icon name="link" size={15} />
-                <span>Invitation Code (Permanent)</span>
-              </div>
+            <div className="drawer-overview-sections">
+              {/* B. Permanent Invitation Code */}
+              <section className="group-invite-section" aria-label="Permanent Invitation Code">
+                <div className="invite-section-header">
+                  <Link2 size={14} className="invite-header-icon" aria-hidden="true" />
+                  <span>
+                    <strong>Invitation Code</strong>{" "}
+                    <span className="invite-perm-muted">(Permanent)</span>
+                  </span>
+                </div>
 
-              <div className="invite-code-pill-box" onClick={handleCopyCode} title="Click to copy code">
-                <span className="invite-code-text">{group.inviteCode}</span>
-                <button className="invite-code-inline-copy">
-                  <Icon name={copiedCode ? "check" : "copy"} size={16} />
-                </button>
-              </div>
-
-              <div className="invite-actions-row">
-                <button
-                  type="button"
-                  className={`btn-drawer-invite ${copiedCode ? "success" : ""}`}
+                <div
+                  className="invite-code-pill-box"
                   onClick={handleCopyCode}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      handleCopyCode();
+                    }
+                  }}
+                  title="Click to copy code"
+                  aria-label={`Copy permanent invitation code ${group.inviteCode}`}
                 >
-                  <Icon name={copiedCode ? "check" : "copy"} size={15} />
-                  <span>{copiedCode ? "Copied!" : "Copy Code"}</span>
-                </button>
+                  <span className="invite-code-text">{spacedInviteCode}</span>
+                  <span className="invite-code-inline-copy" aria-hidden="true">
+                    {copiedCode ? <Check size={15} /> : <Copy size={15} />}
+                  </span>
+                </div>
 
-                <button
-                  type="button"
-                  className="btn-drawer-invite primary"
-                  onClick={handleShareLink}
-                >
-                  <Icon name={copiedLink ? "check" : "share"} size={15} />
-                  <span>{copiedLink ? "Link Copied!" : "Share Link"}</span>
-                </button>
+                <div className="invite-actions-row">
+                  <button
+                    type="button"
+                    className={`btn-drawer-invite ${copiedCode ? "success" : ""}`}
+                    onClick={handleCopyCode}
+                  >
+                    {copiedCode ? <Check size={14} /> : <Copy size={14} />}
+                    <span>{copiedCode ? "Copied!" : "Copy Code"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn-drawer-invite primary"
+                    onClick={handleShareLink}
+                  >
+                    {copiedLink ? <Check size={14} /> : <Share2 size={14} />}
+                    <span>{copiedLink ? "Link Copied!" : "Share Link"}</span>
+                  </button>
+                </div>
+              </section>
+
+              {/* C. Group Resources */}
+              <div className="drawer-section-block">
+                <div className="drawer-section-heading">
+                  <Layers size={14} aria-hidden="true" />
+                  <span>Group Resources</span>
+                </div>
+
+                <div className="drawer-nav-sections">
+                  <button
+                    type="button"
+                    className="drawer-nav-row"
+                    onClick={() => setActiveSubView("media")}
+                  >
+                    <div className="nav-row-left">
+                      <span className="nav-row-icon-box" aria-hidden="true">
+                        <Folder size={17} />
+                      </span>
+                      <div className="nav-row-copy">
+                        <strong>Media, Links and Files</strong>
+                        <small>Browse shared group resources</small>
+                      </div>
+                    </div>
+                    <div className="nav-row-right">
+                      <span className="nav-count-badge">{files.length}</span>
+                      <ChevronRight size={15} className="nav-row-chevron" aria-hidden="true" />
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="drawer-nav-row"
+                    onClick={() => setActiveSubView("members")}
+                  >
+                    <div className="nav-row-left">
+                      <span className="nav-row-icon-box" aria-hidden="true">
+                        <Users size={17} />
+                      </span>
+                      <div className="nav-row-copy">
+                        <strong>Members</strong>
+                        <small>View group members and roles</small>
+                      </div>
+                    </div>
+                    <div className="nav-row-right">
+                      <span className="nav-count-badge">{memberCount}</span>
+                      <ChevronRight size={15} className="nav-row-chevron" aria-hidden="true" />
+                    </div>
+                  </button>
+
+                  {/* Group Activity: Admin Only (completely omitted for regular members) */}
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      className="drawer-nav-row"
+                      onClick={() => setActiveSubView("activity")}
+                    >
+                      <div className="nav-row-left">
+                        <span className="nav-row-icon-box" aria-hidden="true">
+                          <Activity size={17} />
+                        </span>
+                        <div className="nav-row-copy">
+                          <strong>Group Activity</strong>
+                          <small>Recent uploads and group events</small>
+                        </div>
+                      </div>
+                      <div className="nav-row-right">
+                        <ChevronRight size={15} className="nav-row-chevron" aria-hidden="true" />
+                      </div>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* D. Management Section */}
+              <div className="drawer-section-block">
+                <div className="drawer-section-heading">
+                  <Settings size={14} aria-hidden="true" />
+                  <span>Management</span>
+                </div>
+
+                <div className="drawer-nav-sections">
+                  <button
+                    type="button"
+                    className="drawer-nav-row"
+                    onClick={() => setActiveSubView("settings")}
+                  >
+                    <div className="nav-row-left">
+                      <span className="nav-row-icon-box" aria-hidden="true">
+                        <Settings size={17} />
+                      </span>
+                      <div className="nav-row-copy">
+                        <strong>Group Settings</strong>
+                        <small>Manage group preferences and details</small>
+                      </div>
+                    </div>
+                    <div className="nav-row-right">
+                      <ChevronRight size={15} className="nav-row-chevron" aria-hidden="true" />
+                    </div>
+                  </button>
+                </div>
               </div>
             </div>
-
-            {/* C. Group Navigation Sections */}
-            <div className="drawer-nav-sections">
-              <button
-                className="drawer-nav-row"
-                onClick={() => setActiveSubView("media")}
-              >
-                <div className="nav-row-left">
-                  <div className="nav-row-icon-box">
-                    <Icon name="folder" size={17} />
-                  </div>
-                  <span>Media, Links and Files</span>
-                </div>
-                <div className="nav-row-right">
-                  <span className="nav-count-badge">{files.length}</span>
-                  <Icon name="chevronRight" size={16} />
-                </div>
-              </button>
-
-              <button
-                className="drawer-nav-row"
-                onClick={() => setActiveSubView("members")}
-              >
-                <div className="nav-row-left">
-                  <div className="nav-row-icon-box">
-                    <Icon name="users" size={17} />
-                  </div>
-                  <span>Members</span>
-                </div>
-                <div className="nav-row-right">
-                  <span className="nav-count-badge">{members.length || group.memberCount || 1}</span>
-                  <Icon name="chevronRight" size={16} />
-                </div>
-              </button>
-
-              <button
-                className="drawer-nav-row"
-                onClick={() => setActiveSubView("activity")}
-              >
-                <div className="nav-row-left">
-                  <div className="nav-row-icon-box">
-                    <Icon name="code" size={17} />
-                  </div>
-                  <span>Group Activity</span>
-                </div>
-                <div className="nav-row-right">
-                  <Icon name="chevronRight" size={16} />
-                </div>
-              </button>
-
-              <button
-                className="drawer-nav-row"
-                onClick={() => setActiveSubView("settings")}
-              >
-                <div className="nav-row-left">
-                  <div className="nav-row-icon-box">
-                    <Icon name="settings" size={17} />
-                  </div>
-                  <span>Group Settings</span>
-                </div>
-                <div className="nav-row-right">
-                  <Icon name="chevronRight" size={16} />
-                </div>
-              </button>
-            </div>
-
-            {/* Danger Zone: Bottom of Group Settings / Overview (Admin Only) */}
-            {isAdmin && (
-              <div className="drawer-danger-zone-box">
-                <button
-                  type="button"
-                  className="btn-danger-delete-group"
-                  onClick={onDeleteGroupClick}
-                >
-                  <Icon name="trash" size={16} />
-                  <div className="danger-btn-text">
-                    <strong>Delete Group</strong>
-                    <small>Only group admin can delete the group.</small>
-                  </div>
-                </button>
-              </div>
-            )}
           </div>
         )}
 
@@ -367,9 +492,11 @@ export function GroupInfoDrawer({
             2. MEMBERS SUBVIEW
             ============================================================== */}
         {activeSubView === "members" && (
-          <div className="drawer-members-view">
+          <div className="drawer-subview-pad">
             <div className="members-subview-header">
-              <span className="members-count-label">{members.length} members in this group</span>
+              <span className="members-count-label">
+                {memberCount} {memberCount === 1 ? "member" : "members"} in this group
+              </span>
             </div>
 
             {loadingMembers ? (
@@ -395,7 +522,7 @@ export function GroupInfoDrawer({
                       className="drawer-member-card"
                       onClick={() => {
                         if (onSelectMemberFilter) {
-                          onSelectMemberFilter({ id: mId, name: m.name });
+                          onSelectMemberFilter({ id: mId, name: m.name, avatar: m.avatar });
                           onClose();
                         }
                       }}
@@ -411,7 +538,9 @@ export function GroupInfoDrawer({
                         </div>
 
                         <div className="member-submeta-row">
-                          <span>{uploadCount} {uploadCount === 1 ? "file" : "files"}</span>
+                          <span>
+                            {uploadCount} {uploadCount === 1 ? "file" : "files"}
+                          </span>
                           <span>·</span>
                           <span>Joined {formatCardTime(m.joinedAt)}</span>
                         </div>
@@ -419,14 +548,16 @@ export function GroupInfoDrawer({
 
                       {isAdmin && !isCurrent && !isUserAdmin && (
                         <button
+                          type="button"
                           className="member-remove-btn"
                           title="Remove member from group"
+                          aria-label={`Remove ${m.name}`}
                           onClick={(e) => {
                             e.stopPropagation();
                             handleRemoveMember(mId, m.name);
                           }}
                         >
-                          <Icon name="x" size={14} />
+                          <X size={14} />
                         </button>
                       )}
                     </div>
@@ -441,7 +572,7 @@ export function GroupInfoDrawer({
             3. MEDIA, LINKS & FILES SUBVIEW
             ============================================================== */}
         {activeSubView === "media" && (
-          <div className="drawer-media-view">
+          <div className="drawer-subview-pad">
             <span className="media-count-label">{files.length} items shared</span>
 
             {files.length === 0 ? (
@@ -452,7 +583,10 @@ export function GroupInfoDrawer({
               <div className="drawer-files-quick-list">
                 {files.map((file) => {
                   const fileId = file.id || file._id;
-                  const { label, bg, color } = getFileCategoryInfo(file.originalName, file.mimeType);
+                  const { label, bg, color } = getFileCategoryInfo(
+                    file.originalName,
+                    file.mimeType
+                  );
 
                   return (
                     <div
@@ -460,14 +594,21 @@ export function GroupInfoDrawer({
                       className="drawer-file-item"
                       onClick={() => onPreviewFile(file)}
                     >
-                      <span className="drawer-file-badge" style={{ backgroundColor: bg, color: color }}>
+                      <span
+                        className="drawer-file-badge"
+                        style={{ backgroundColor: bg, color: color }}
+                      >
                         {label}
                       </span>
                       <div className="drawer-file-info">
-                        <strong className="file-name" title={file.originalName}>{file.originalName}</strong>
-                        <small>{file.size} · {file.uploadedBy?.name}</small>
+                        <strong className="file-name" title={file.originalName}>
+                          {file.originalName}
+                        </strong>
+                        <small>
+                          {file.size} · {file.uploadedBy?.name}
+                        </small>
                       </div>
-                      <Icon name="chevronRight" size={14} />
+                      <ChevronRight size={14} />
                     </div>
                   );
                 })}
@@ -477,14 +618,18 @@ export function GroupInfoDrawer({
         )}
 
         {/* ==============================================================
-            4. GROUP ACTIVITY SUBVIEW
+            4. GROUP ACTIVITY SUBVIEW (Admin Only)
             ============================================================== */}
-        {activeSubView === "activity" && (
-          <div className="drawer-activity-view">
+        {activeSubView === "activity" && isAdmin && (
+          <div className="drawer-subview-pad">
             {loadingActivity ? (
               <div className="drawer-loading">
                 <div className="spinner" />
                 <span>Loading activity...</span>
+              </div>
+            ) : activityError ? (
+              <div className="drawer-empty-state">
+                <p>{activityError}</p>
               </div>
             ) : activities.length === 0 ? (
               <div className="drawer-empty-state">
@@ -492,34 +637,28 @@ export function GroupInfoDrawer({
               </div>
             ) : (
               <div className="drawer-activity-timeline">
-                {activities.map((act) => {
-                  const actionIcon = act.action.includes("upload")
-                    ? "upload"
-                    : act.action.includes("joined")
-                    ? "users"
-                    : "activity";
-
-                  return (
-                    <div key={act._id} className="drawer-activity-item">
-                      <div className="activity-icon-node">
-                        <Icon name={actionIcon} size={14} />
-                      </div>
-                      <div className="activity-details">
-                        <p className="activity-text">
-                          <strong>{act.userId?.name || "Member"}</strong>{" "}
-                          {act.action === "uploaded_file" && "uploaded"}
-                          {act.action === "joined_group" && "joined the group"}
-                          {act.action === "created_group" && "created the group"}
-                          {act.action === "deleted_file" && "deleted a file"}{" "}
-                          {act.fileId?.originalName ? (
-                            <span className="activity-filename">"{act.fileId.originalName}"</span>
-                          ) : ""}
-                        </p>
-                        <span className="activity-timestamp">{formatCardTime(act.createdAt)}</span>
-                      </div>
+                {activities.map((act) => (
+                  <div key={act._id} className="drawer-activity-item">
+                    <div className="activity-icon-node" aria-hidden="true">
+                      <Activity size={14} />
                     </div>
-                  );
-                })}
+                    <div className="activity-details">
+                      <p className="activity-text">
+                        <strong>{act.userId?.name || "Member"}</strong>{" "}
+                        {act.action === "uploaded_file" && "uploaded"}
+                        {act.action === "joined_group" && "joined the group"}
+                        {act.action === "created_group" && "created the group"}
+                        {act.action === "deleted_file" && "deleted a file"}{" "}
+                        {act.fileId?.originalName ? (
+                          <span className="activity-filename">"{act.fileId.originalName}"</span>
+                        ) : (
+                          ""
+                        )}
+                      </p>
+                      <span className="activity-timestamp">{formatCardTime(act.createdAt)}</span>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -529,9 +668,13 @@ export function GroupInfoDrawer({
             5. GROUP SETTINGS SUBVIEW
             ============================================================== */}
         {activeSubView === "settings" && (
-          <div className="drawer-settings-view">
+          <div className="drawer-subview-pad drawer-settings-view">
             {settingsMessage && (
-              <div className={`drawer-msg-banner ${settingsMessage.includes("success") ? "success" : "error"}`}>
+              <div
+                className={`drawer-msg-banner ${
+                  settingsMessage.includes("success") ? "success" : "error"
+                }`}
+              >
                 {settingsMessage}
               </div>
             )}
@@ -565,7 +708,7 @@ export function GroupInfoDrawer({
                   <code>{group.inviteCode}</code>
                   <span className="badge-immutable">Immutable</span>
                 </div>
-                <small style={{ color: "#94A3B8", marginTop: 4, display: "block" }}>
+                <small style={{ color: "#8E8E95", marginTop: 4, display: "block" }}>
                   This invitation code is permanent and can never be changed.
                 </small>
               </div>
@@ -573,9 +716,8 @@ export function GroupInfoDrawer({
               {isAdmin && (
                 <button
                   type="submit"
-                  className="btn-primary"
+                  className="btn-drawer-settings-save"
                   disabled={isSavingSettings || !editName.trim()}
-                  style={{ width: "100%", marginTop: 12 }}
                 >
                   {isSavingSettings ? "Saving..." : "Save Group Settings"}
                 </button>
@@ -587,14 +729,15 @@ export function GroupInfoDrawer({
               <div className="settings-danger-section">
                 <span className="danger-heading">Danger Zone</span>
                 <p className="danger-subtext">
-                  Deleting this group permanently removes all uploaded files, member memberships, and shared data.
+                  Deleting this group permanently removes all uploaded files, member memberships,
+                  and shared data.
                 </p>
                 <button
                   type="button"
                   className="btn-danger-block"
                   onClick={onDeleteGroupClick}
                 >
-                  <Icon name="trash" size={15} />
+                  <Trash2 size={15} />
                   <span>Delete Group</span>
                 </button>
               </div>
