@@ -168,9 +168,19 @@ export function GroupWorkspace({
   const [visibleCount, setVisibleCount] = useState(60);
   const loadMoreRef = useRef<HTMLDivElement>(null);
 
+  const normalizedDebouncedQuery = debouncedSearchQuery.trim().toLowerCase();
+  const isFilteringActive = normalizedDebouncedQuery.length > 0 || typeFilter !== "all";
+
   useEffect(() => {
     setVisibleCount(60);
-  }, [group?.id, (group as any)?._id, searchQuery, typeFilter, sortOrder]);
+  }, [group?.id, (group as any)?._id, normalizedDebouncedQuery, typeFilter, sortOrder]);
+
+  // Load remaining pages when search or type filtering is active so paginated files are included
+  useEffect(() => {
+    if (isFilteringActive && hasMoreFiles && !isFetchingMoreFiles && onLoadMoreFiles) {
+      onLoadMoreFiles();
+    }
+  }, [isFilteringActive, hasMoreFiles, isFetchingMoreFiles, onLoadMoreFiles, files.length]);
 
   useEffect(() => {
     const el = loadMoreRef.current;
@@ -209,16 +219,14 @@ export function GroupWorkspace({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Filter & sort files (using debounced search query)
+  // Filter & sort files from the full group collection using normalized debounced search query
   const processedFiles = useMemo(() => {
     return files
       .filter((file) => {
-        // Search query
-        if (debouncedSearchQuery.trim()) {
-          const q = debouncedSearchQuery.toLowerCase();
-          const matchesName = file.originalName.toLowerCase().includes(q);
-          const matchesUploader = file.uploadedBy?.name?.toLowerCase().includes(q);
-          if (!matchesName && !matchesUploader) return false;
+        // Normalized, trimmed, case-insensitive filename search
+        if (normalizedDebouncedQuery) {
+          const fileName = (file.originalName || "").toLowerCase();
+          if (!fileName.includes(normalizedDebouncedQuery)) return false;
         }
 
         // Type filter
@@ -242,7 +250,7 @@ export function GroupWorkspace({
         if (sortOrder === "smallest") return (a.fileSize || 0) - (b.fileSize || 0);
         return 0;
       });
-  }, [files, searchQuery, typeFilter, sortOrder]);
+  }, [files, normalizedDebouncedQuery, typeFilter, sortOrder]);
 
   if (!group) {
     return (
@@ -474,19 +482,19 @@ export function GroupWorkspace({
           }
         }}
       >
-        {isLoadingFiles ? (
+        {isLoadingFiles || (processedFiles.length === 0 && isFilteringActive && (hasMoreFiles || isFetchingMoreFiles)) ? (
           <div className="workspace-loading-state">
             <div className="spinner" />
-            <span>Loading group files...</span>
+            <span>{isLoadingFiles ? "Loading group files..." : "Searching group files..."}</span>
           </div>
         ) : processedFiles.length === 0 ? (
           <div className="workspace-no-files">
             <div className="no-files-icon-box">
               <Icon name="fileText" size={32} />
             </div>
-            <h3>{searchQuery || typeFilter !== "all" ? "No matching files" : "No files uploaded yet"}</h3>
+            <h3>{isFilteringActive ? "No matching files" : "No files uploaded yet"}</h3>
             <p>
-              {searchQuery || typeFilter !== "all"
+              {isFilteringActive
                 ? "Try adjusting your search terms or filters."
                 : "Share lecture notes, practical files, presentations or assignments with this group."}
             </p>
