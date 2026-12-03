@@ -25,7 +25,7 @@ interface GroupInfoDrawerProps {
   group: Group | null;
   files: FileItem[];
   currentUser: User | null;
-  onSelectMemberFilter?: (member: { id: string; name: string }) => void;
+  onSelectMemberFilter?: (member: { id: string; name: string; avatar?: string }) => void;
   onDeleteGroupClick: () => void;
   onGroupUpdated: () => void;
   onPreviewFile: (file: FileItem) => void;
@@ -522,7 +522,7 @@ export function GroupInfoDrawer({
                       className="drawer-member-card"
                       onClick={() => {
                         if (onSelectMemberFilter) {
-                          onSelectMemberFilter({ id: mId, name: m.name });
+                          onSelectMemberFilter({ id: mId, name: m.name, avatar: m.avatar });
                           onClose();
                         }
                       }}

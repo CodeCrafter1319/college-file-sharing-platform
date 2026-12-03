@@ -266,7 +266,11 @@ export function AppContent() {
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(urlGroupId);
   const [mobileView, setMobileView] = useState<"sidebar" | "workspace">(urlGroupId ? "workspace" : "sidebar");
   const [isGroupInfoOpen, setIsGroupInfoOpen] = useState(false);
-  const [activeMemberFilter, setActiveMemberFilter] = useState<{ id: string; name: string } | null>(null);
+  const [activeMemberFilter, setActiveMemberFilter] = useState<{
+    id: string;
+    name: string;
+    avatar?: string;
+  } | null>(null);
 
   // Modals state
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
@@ -297,18 +301,43 @@ export function AppContent() {
     }
   };
 
-  // Sync selected group from URL
+  // Sync selected group & member filter from URL (supports reload & browser history navigation)
   useEffect(() => {
     if (urlGroupId) {
       if (urlGroupId !== selectedGroupId) {
         setSelectedGroupId(urlGroupId);
         setMobileView("workspace");
       }
+      if (!urlMemberId) {
+        setActiveMemberFilter(null);
+      } else if (isAuthenticated && activeMemberFilter?.id !== urlMemberId) {
+        let active = true;
+        api
+          .getGroupMembers(urlGroupId)
+          .then((members) => {
+            if (!active) return;
+            const matched = members.find(
+              (m) => (m.userId || m._id || m.memberId) === urlMemberId
+            );
+            if (matched) {
+              setActiveMemberFilter({
+                id: urlMemberId,
+                name: matched.name,
+                avatar: matched.avatar,
+              });
+            }
+          })
+          .catch(() => {});
+        return () => {
+          active = false;
+        };
+      }
     } else {
       setSelectedGroupId(null);
+      setActiveMemberFilter(null);
       setMobileView("sidebar");
     }
-  }, [urlGroupId]);
+  }, [urlGroupId, urlMemberId, isAuthenticated]);
 
   // Cached User Groups & Total Group Count (Only when authenticated, 5-min freshness)
   const cachedGroups = useMemo(
@@ -815,6 +844,7 @@ export function AppContent() {
               isGroupInfoOpen={isGroupInfoOpen}
               onBackToSidebar={() => setMobileView("sidebar")}
               activeMemberFilter={activeMemberFilter}
+              totalFilesCount={filesData?.pages?.[0]?.pagination?.total}
               hasMoreFiles={Boolean(hasMoreFiles)}
               isFetchingMoreFiles={isFetchingMoreFiles}
               onLoadMoreFiles={() => {

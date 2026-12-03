@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
-import { Sparkles, FileText, Clock } from "lucide-react";
+import { Sparkles, FileText, Clock, X } from "lucide-react";
 import { Icon, Avatar } from "./Icons";
 import { useToast } from "./Toast/ToastContext";
 import { Group, FileItem, api } from "../services/api";
@@ -17,8 +17,9 @@ interface GroupWorkspaceProps {
   onOpenGroupInfo: () => void;
   isGroupInfoOpen: boolean;
   onBackToSidebar?: () => void;
-  activeMemberFilter?: { id: string; name: string } | null;
+  activeMemberFilter?: { id: string; name: string; avatar?: string } | null;
   onClearMemberFilter?: () => void;
+  totalFilesCount?: number;
   hasMoreFiles?: boolean;
   isFetchingMoreFiles?: boolean;
   onLoadMoreFiles?: () => void;
@@ -88,6 +89,7 @@ export function GroupWorkspace({
   onBackToSidebar,
   activeMemberFilter,
   onClearMemberFilter,
+  totalFilesCount,
   hasMoreFiles = false,
   isFetchingMoreFiles = false,
   onLoadMoreFiles,
@@ -148,11 +150,31 @@ export function GroupWorkspace({
     if (searchBoxWidth < 165) {
       return "Search...";
     }
+    if (activeMemberFilter) {
+      return searchBoxWidth < 235 ? "Search member files..." : "Search this member's files...";
+    }
     if (isGroupInfoOpen || searchBoxWidth < 275) {
       return "Search files...";
     }
     return "Search files in this group...";
-  }, [isGroupInfoOpen, searchBoxWidth]);
+  }, [activeMemberFilter, isGroupInfoOpen, searchBoxWidth]);
+
+  // Reset search query when entering/leaving member files or switching member
+  const prevMemberFilterIdRef = useRef<string | null>(activeMemberFilter?.id || null);
+  useEffect(() => {
+    const nextId = activeMemberFilter?.id || null;
+    if (prevMemberFilterIdRef.current !== nextId) {
+      prevMemberFilterIdRef.current = nextId;
+      setSearchQuery("");
+    }
+  }, [activeMemberFilter?.id]);
+
+  const handleClearMemberFilter = () => {
+    setSearchQuery("");
+    if (onClearMemberFilter) {
+      onClearMemberFilter();
+    }
+  };
 
   // Active file card dropdown
   const [openCardMenuId, setOpenCardMenuId] = useState<string | null>(null);
@@ -360,18 +382,51 @@ export function GroupWorkspace({
         </div>
       </header>
 
-      {/* Optional Member Filter Active Banner */}
+      {/* Member Information Panel (shown when viewing a specific member's shared files) */}
       {activeMemberFilter && (
-        <div className="workspace-filter-banner">
-          <div className="filter-banner-text">
-            <Icon name="user" size={14} />
-            <span>Showing files uploaded by <strong>{activeMemberFilter.name}</strong></span>
+        <section className="member-info-panel" aria-label="Selected Member Information">
+          <div className="member-panel-left">
+            <Avatar
+              name={activeMemberFilter.name}
+              avatarUrl={
+                activeMemberFilter.avatar ||
+                files.find((f) => f.uploadedBy?._id === activeMemberFilter.id)?.uploadedBy?.avatar ||
+                ""
+              }
+              size={42}
+            />
+            <div className="member-panel-meta">
+              <strong className="member-panel-name">{activeMemberFilter.name}</strong>
+              <span className="member-panel-subtitle">
+                Viewing this member's shared files in {group.name}
+              </span>
+            </div>
           </div>
-          <button className="filter-banner-clear-btn" onClick={onClearMemberFilter}>
-            <Icon name="x" size={13} />
-            <span>Clear filter</span>
-          </button>
-        </div>
+
+          <div className="member-panel-count">
+            <FileText size={15} className="member-panel-count-icon" aria-hidden="true" />
+            <span>
+              {(() => {
+                const count =
+                  typeof totalFilesCount === "number"
+                    ? Math.max(totalFilesCount, files.length)
+                    : files.length;
+                return `${count} ${count === 1 ? "File" : "Files"}`;
+              })()}
+            </span>
+          </div>
+
+          <div className="member-panel-actions">
+            <button
+              type="button"
+              className="btn-clear-member-filter"
+              onClick={handleClearMemberFilter}
+            >
+              <X size={14} aria-hidden="true" />
+              <span>Clear Member Filter</span>
+            </button>
+          </div>
+        </section>
       )}
 
       {/* ==============================================================
@@ -379,7 +434,7 @@ export function GroupWorkspace({
           [Search (leftmost, flex-grow:1)] [All Types] [Newest First] [Grid|List] [Upload (extreme right)]
           NO tabs above this toolbar)
           ============================================================== */}
-      <div className="workspace-file-toolbar">
+      <div className={`workspace-file-toolbar ${activeMemberFilter ? "member-view" : ""}`}>
         {/* 1. Search Files Input (LEFTMOST, flex-grow: 1, widest) */}
         <div ref={searchBoxRef} className="toolbar-search-box">
           <Icon name="search" size={16} className="toolbar-search-icon" />
@@ -456,11 +511,13 @@ export function GroupWorkspace({
           </button>
         </div>
 
-        {/* 5. Upload Files Button (EXTREME RIGHT, margin-left: auto) */}
-        <button className="toolbar-btn-upload" onClick={throttledUploadClick}>
-          <Icon name="upload" size={15} />
-          <span>Upload Files</span>
-        </button>
+        {/* 5. Upload Files Button (hidden in Member Files view to match Member Files design) */}
+        {!activeMemberFilter && (
+          <button className="toolbar-btn-upload" onClick={throttledUploadClick}>
+            <Icon name="upload" size={15} />
+            <span>Upload Files</span>
+          </button>
+        )}
       </div>
 
       {/* ==============================================================
