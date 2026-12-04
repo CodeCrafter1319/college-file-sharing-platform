@@ -215,6 +215,45 @@ export function GroupWorkspace({
     };
   }, []);
 
+  // Reduce discrete mouse-wheel scroll sensitivity by ~28% while preserving native trackpad & touch scrolling
+  useEffect(() => {
+    const el = scrollAreaRef.current;
+    if (!el) return;
+
+    const MOUSE_WHEEL_MULTIPLIER = 0.72; // ~28% slower than browser default
+
+    const handleWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.deltaX !== 0 || e.deltaY === 0) return;
+      // Preserve natural high-precision trackpad scrolling (small pixel deltas)
+      if (e.deltaMode === 0 && Math.abs(e.deltaY) < 40) return;
+      if (el.scrollHeight <= el.clientHeight) return;
+
+      let pixelDelta = e.deltaY;
+      if (e.deltaMode === 1) {
+        pixelDelta *= 16;
+      } else if (e.deltaMode === 2) {
+        pixelDelta *= el.clientHeight;
+      }
+
+      const scaledDelta = pixelDelta * MOUSE_WHEEL_MULTIPLIER;
+      const nextScrollTop = el.scrollTop + scaledDelta;
+      const maxScroll = el.scrollHeight - el.clientHeight;
+
+      // Allow native overscroll/chaining at exact top/bottom boundaries
+      if ((el.scrollTop <= 0 && scaledDelta < 0) || (el.scrollTop >= maxScroll && scaledDelta > 0)) {
+        return;
+      }
+
+      e.preventDefault();
+      el.scrollTop = Math.max(0, Math.min(maxScroll, nextScrollTop));
+    };
+
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", handleWheel);
+    };
+  }, [group?.id, (group as any)?._id]);
+
   // Load remaining pages when search or type filtering is active so paginated files are included
   useEffect(() => {
     if (isFilteringActive && hasMoreFiles && !isFetchingMoreFiles && onLoadMoreFiles) {
