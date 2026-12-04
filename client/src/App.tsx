@@ -528,6 +528,10 @@ export function AppContent() {
     });
   }, [allLoadedFiles.length, hasMoreFiles, isFetchingMoreFiles, fetchMoreFiles]);
 
+  const handleViewLess = useCallback(() => {
+    setDisplayedBatches(1);
+  }, []);
+
   // Create Group Mutation
   const createGroupMutation = useMutation({
     mutationFn: (data: { name: string; description: string }) => api.createGroup(data),
@@ -875,6 +879,8 @@ export function AppContent() {
               hasMoreFiles={hasMoreToDisplay}
               isFetchingMoreFiles={isNextBatchLoading}
               onLoadMoreFiles={handleViewMore}
+              canViewLess={displayedBatches > 1 && !isFilterExpanded}
+              onViewLess={handleViewLess}
               onFilterActiveChange={setIsFilterExpanded}
               onClearMemberFilter={() => {
                 setActiveMemberFilter(null);

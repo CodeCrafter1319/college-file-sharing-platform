@@ -28,6 +28,8 @@ interface GroupWorkspaceProps {
   hasMoreFiles?: boolean;
   isFetchingMoreFiles?: boolean;
   onLoadMoreFiles?: () => void;
+  canViewLess?: boolean;
+  onViewLess?: () => void;
   onFilterActiveChange?: (active: boolean) => void;
 }
 
@@ -98,6 +100,8 @@ export function GroupWorkspace({
   hasMoreFiles = false,
   isFetchingMoreFiles = false,
   onLoadMoreFiles,
+  canViewLess = false,
+  onViewLess,
   onFilterActiveChange,
 }: GroupWorkspaceProps) {
   const { showToast } = useToast();
@@ -818,8 +822,22 @@ export function GroupWorkspace({
               )}
             </button>
           </div>
-        ) : processedFiles.length > 8 ? (
+        ) : processedFiles.length > 8 || canViewLess ? (
           <div className="workspace-load-more-sentinel">
+            {canViewLess && onViewLess && (
+              <button
+                type="button"
+                className="btn-load-more-files btn-view-more"
+                onClick={() => {
+                  onViewLess();
+                  if (scrollAreaRef.current) {
+                    scrollAreaRef.current.scrollTop = 0;
+                  }
+                }}
+              >
+                <span>View Less</span>
+              </button>
+            )}
             <span className="workspace-no-more-files">No more files</span>
           </div>
         ) : null}

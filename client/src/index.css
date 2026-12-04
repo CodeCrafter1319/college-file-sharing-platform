@@ -1571,7 +1571,9 @@ button {
 }
 .workspace-load-more-sentinel {
   display: flex;
-  justify-content: center;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
   padding: 20px 0 8px;
   overflow-anchor: none;
 }
