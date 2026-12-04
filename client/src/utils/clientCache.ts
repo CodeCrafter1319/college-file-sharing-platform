@@ -3,6 +3,10 @@ import {
   clearUserThumbnailCache,
   deleteThumbnailCacheByFile,
 } from "./thumbnailCache";
+import {
+  clearAllAvatarCache,
+  invalidateUserAvatarCache,
+} from "./avatarCache";
 
 const CACHE_PREFIX = "fs_cache_v1";
 
@@ -133,6 +137,11 @@ export function clearAllUserCaches(queryClient: QueryClient, userId?: string | n
     }
   }
   void clearUserThumbnailCache(userId);
+  if (userId) {
+    void invalidateUserAvatarCache(userId);
+  } else {
+    void clearAllAvatarCache();
+  }
   queryClient.clear();
 }
 

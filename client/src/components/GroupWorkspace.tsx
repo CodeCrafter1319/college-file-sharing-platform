@@ -191,6 +191,7 @@ export function GroupWorkspace({
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const lastReportedBatchRef = useRef(1);
   const scrollRafRef = useRef<number | null>(null);
+  const scrollStopTimerRef = useRef<number | null>(null);
 
   const normalizedDebouncedQuery = debouncedSearchQuery.trim().toLowerCase();
   const isFilteringActive = normalizedDebouncedQuery.length > 0 || typeFilter !== "all";
@@ -198,12 +199,18 @@ export function GroupWorkspace({
   useEffect(() => {
     setVisibleCount(60);
     lastReportedBatchRef.current = 1;
+    if (scrollAreaRef.current) {
+      delete scrollAreaRef.current.dataset.scrolling;
+    }
   }, [group?.id, (group as any)?._id, normalizedDebouncedQuery, typeFilter, sortOrder]);
 
   useEffect(() => {
     return () => {
       if (scrollRafRef.current !== null) {
         cancelAnimationFrame(scrollRafRef.current);
+      }
+      if (scrollStopTimerRef.current !== null) {
+        window.clearTimeout(scrollStopTimerRef.current);
       }
     };
   }, []);
@@ -231,7 +238,10 @@ export function GroupWorkspace({
           }
         }
       },
-      { rootMargin: "300px 0px" }
+      {
+        root: scrollAreaRef.current,
+        rootMargin: "800px 0px",
+      }
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -538,14 +548,31 @@ export function GroupWorkspace({
         ref={scrollAreaRef}
         className="workspace-files-scroll-area"
         onScroll={() => {
+          const el = scrollAreaRef.current;
+          if (!el) return;
+
+          // YouTube-like scroll-time hover suppression (zero React state updates)
+          if (el.dataset.scrolling !== "true") {
+            el.dataset.scrolling = "true";
+          }
+          if (scrollStopTimerRef.current !== null) {
+            window.clearTimeout(scrollStopTimerRef.current);
+          }
+          scrollStopTimerRef.current = window.setTimeout(() => {
+            scrollStopTimerRef.current = null;
+            if (scrollAreaRef.current) {
+              delete scrollAreaRef.current.dataset.scrolling;
+            }
+          }, 180);
+
           if (!onVisibleBatchReach || files.length <= 12) return;
           if (scrollRafRef.current !== null) return;
           scrollRafRef.current = requestAnimationFrame(() => {
             scrollRafRef.current = null;
-            const el = scrollAreaRef.current;
-            if (!el) return;
-            const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
-            const ratio = Math.min(1, Math.max(0, el.scrollTop / maxScroll));
+            const currentEl = scrollAreaRef.current;
+            if (!currentEl) return;
+            const maxScroll = Math.max(1, currentEl.scrollHeight - currentEl.clientHeight);
+            const ratio = Math.min(1, Math.max(0, currentEl.scrollTop / maxScroll));
             const totalBatches = Math.ceil(files.length / 12);
             const approxBatch = Math.max(1, Math.ceil(ratio * totalBatches));
             if (approxBatch >= 2 && approxBatch > lastReportedBatchRef.current) {

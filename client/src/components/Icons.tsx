@@ -1,4 +1,10 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { api, getAuthToken, getUserInfo, setUserInfo } from "../services/api";
+import {
+  extractAvatarVersion,
+  fetchAndCacheAvatarBlob,
+  getCachedAvatarBlob,
+} from "../utils/avatarCache";
 
 export function Icon({ name, size = 16, className = "" }: { name: string; size?: number; className?: string }) {
   const paths: Record<string, React.ReactNode> = {
@@ -238,13 +244,156 @@ export function Icon({ name, size = 16, className = "" }: { name: string; size?:
   );
 }
 
-export function Avatar({ name, size = 32, avatarUrl }: { name?: string; size?: number; avatarUrl?: string }) {
+function resolveAvatarOwnerId(avatarUrl?: string, explicitUserId?: string | null): string {
+  if (explicitUserId) return explicitUserId;
   if (avatarUrl) {
+    const match = avatarUrl.match(/avatars\/([a-f0-9]{24})-/i);
+    if (match?.[1]) return match[1];
+  }
+  const current = getUserInfo();
+  return current?.id || current?._id || "shared";
+}
+
+export function Avatar({
+  name,
+  size = 32,
+  avatarUrl,
+  userId,
+}: {
+  name?: string;
+  size?: number;
+  avatarUrl?: string;
+  userId?: string | null;
+}) {
+  const isDirectLocal = Boolean(
+    avatarUrl && (avatarUrl.startsWith("blob:") || avatarUrl.startsWith("data:"))
+  );
+  const [resolvedSrc, setResolvedSrc] = useState<string | null>(() =>
+    isDirectLocal ? avatarUrl || null : null
+  );
+  const [imgError, setImgError] = useState(false);
+  const objectUrlRef = useRef<string | null>(null);
+  const retriedRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+        objectUrlRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    setImgError(false);
+    retriedRef.current = false;
+
+    if (!avatarUrl) {
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+        objectUrlRef.current = null;
+      }
+      setResolvedSrc(null);
+      return;
+    }
+
+    if (avatarUrl.startsWith("blob:") || avatarUrl.startsWith("data:")) {
+      setResolvedSrc(avatarUrl);
+      return;
+    }
+
+    let cancelled = false;
+    const ownerId = resolveAvatarOwnerId(avatarUrl, userId);
+    const version = extractAvatarVersion(avatarUrl);
+    const currentUserId = getUserInfo()?.id || getUserInfo()?._id;
+    const isCurrentUser = Boolean(currentUserId && ownerId === currentUserId);
+    const isR2Avatar = avatarUrl.includes("avatars/");
+
+    const applyBlob = (blob: Blob) => {
+      const nextUrl = URL.createObjectURL(blob);
+      if (objectUrlRef.current && objectUrlRef.current !== nextUrl) {
+        URL.revokeObjectURL(objectUrlRef.current);
+      }
+      objectUrlRef.current = nextUrl;
+      setResolvedSrc(nextUrl);
+      setImgError(false);
+    };
+
+    (async () => {
+      const cached = await getCachedAvatarBlob(ownerId, version);
+      if (cancelled) return;
+      if (cached) {
+        applyBlob(cached);
+        return;
+      }
+
+      const fetched = await fetchAndCacheAvatarBlob({
+        ownerUserId: ownerId,
+        avatarUrl,
+        refreshAvatarUrl: isCurrentUser
+          ? async () => {
+              const freshUser = await api.getMe();
+              setUserInfo(freshUser);
+              return freshUser.avatar || null;
+            }
+          : undefined,
+        rawFallbackUrl: isR2Avatar && ownerId !== "shared" ? api.getAvatarRawUrl(ownerId) : undefined,
+        authToken: getAuthToken(),
+      });
+
+      if (cancelled) return;
+      if (fetched) {
+        applyBlob(fetched);
+      } else {
+        // Fallback to direct URL only if non-R2 (e.g. Google OAuth); otherwise show initial fallback
+        if (!avatarUrl.includes(".r2.cloudflarestorage.com")) {
+          setResolvedSrc(avatarUrl);
+        } else {
+          setImgError(true);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [avatarUrl, userId]);
+
+  if (avatarUrl && resolvedSrc && !imgError) {
     return (
       <img
-        src={avatarUrl}
+        src={resolvedSrc}
         alt={name || "User"}
         decoding="async"
+        onError={async () => {
+          if (!retriedRef.current && avatarUrl && !avatarUrl.startsWith("blob:") && !avatarUrl.startsWith("data:")) {
+            retriedRef.current = true;
+            const ownerId = resolveAvatarOwnerId(avatarUrl, userId);
+            const currentUserId = getUserInfo()?.id || getUserInfo()?._id;
+            if (currentUserId && ownerId === currentUserId) {
+              try {
+                const fresh = await api.getMe();
+                if (fresh.avatar) {
+                  setUserInfo(fresh);
+                  const blob = await fetchAndCacheAvatarBlob({
+                    ownerUserId: ownerId,
+                    avatarUrl: fresh.avatar,
+                    rawFallbackUrl: fresh.avatar.includes("avatars/") ? api.getAvatarRawUrl(ownerId) : undefined,
+                    authToken: getAuthToken(),
+                  });
+                  if (blob) {
+                    const nextUrl = URL.createObjectURL(blob);
+                    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+                    objectUrlRef.current = nextUrl;
+                    setResolvedSrc(nextUrl);
+                    return;
+                  }
+                }
+              } catch {}
+            }
+          }
+          setImgError(true);
+        }}
         style={{
           width: size,
           height: size,

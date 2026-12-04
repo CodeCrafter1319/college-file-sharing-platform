@@ -18,6 +18,7 @@ const {
   upload,
   uploadThumbnailToR2,
   getThumbnailPresignedUrl,
+  getObjectBufferFromR2,
   deleteFromR2,
 } = require('../services/storageService');
 
@@ -157,6 +158,26 @@ router.delete('/account/avatar', requireAuth, async (req, res) => {
   } catch (error) {
     console.error('Remove avatar error:', error);
     res.status(500).json({ message: 'Failed to remove profile picture' });
+  }
+});
+
+// 2b. Authenticated raw avatar stream fallback (for IndexedDB Blob caching when R2 CORS blocks JS fetch)
+router.get('/avatar/:targetUserId', requireAuth, async (req, res) => {
+  try {
+    const targetUser = await User.findById(req.params.targetUserId).select('avatarKey avatar').lean();
+    if (!targetUser || !targetUser.avatarKey) {
+      return res.status(404).json({ message: 'Avatar not found' });
+    }
+    const buffer = await getObjectBufferFromR2(targetUser.avatarKey, 512 * 1024);
+    if (!buffer) {
+      return res.status(404).json({ message: 'Avatar object missing' });
+    }
+    res.setHeader('Content-Type', 'image/webp');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    return res.send(buffer);
+  } catch (error) {
+    console.error('Raw avatar error:', error);
+    return res.status(500).json({ message: 'Failed to load avatar' });
   }
 });
 

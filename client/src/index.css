@@ -1448,9 +1448,15 @@ button {
 .file-grid-card.menu-open {
   z-index: 40;
 }
-.file-grid-card:hover {
-  border-color: #444444;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+@media (hover: hover) and (pointer: fine) {
+  .workspace-files-scroll-area:not([data-scrolling="true"]) .file-grid-card:hover {
+    border-color: #444444;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  }
+}
+.workspace-files-scroll-area[data-scrolling="true"] .file-grid-card,
+.workspace-files-scroll-area[data-scrolling="true"] .file-grid-card .thumb-webp-img {
+  transition: none !important;
 }
 
 .file-card-preview-area {
@@ -1532,8 +1538,10 @@ button {
 .thumb-webp-img.loaded {
   opacity: 1;
 }
-.file-grid-card:hover .thumb-webp-img.loaded {
-  transform: scale(1.03);
+@media (hover: hover) and (pointer: fine) {
+  .workspace-files-scroll-area:not([data-scrolling="true"]) .file-grid-card:hover .thumb-webp-img.loaded {
+    transform: scale(1.03);
+  }
 }
 .thumb-skeleton-shimmer {
   position: absolute;

@@ -605,6 +605,7 @@ export const api = {
   },
 
   getThumbnailRawUrl: (fileId: string): string => `${API_URL}/files/${fileId}/thumbnail?raw=true`,
+  getAvatarRawUrl: (userId: string): string => `${API_URL}/users/avatar/${userId}`,
   getThumbnailStatus: async (fileId: string): Promise<{ thumbnailStatus: string; thumbnailUrl: string | null }> => {
     const res = await fetch(`${API_URL}/files/${fileId}/thumbnail`, {
       headers: getHeaders(),

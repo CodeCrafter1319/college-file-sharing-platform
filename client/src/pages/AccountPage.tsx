@@ -19,6 +19,10 @@ import { Icon, Avatar } from "../components/Icons";
 import { NotificationsModal } from "../components/Modals";
 import { useToast } from "../components/Toast/ToastContext";
 import { useThrottledCallback } from "../utils/timing";
+import {
+  invalidateUserAvatarCache,
+  notifyAvatarUpdatedAcrossTabs,
+} from "../utils/avatarCache";
 import { AccountSidebar, AccountTab } from "../components/account/AccountSidebar";
 import { ProfileSection } from "../components/account/ProfileSection";
 import { SecuritySection } from "../components/account/SecuritySection";
@@ -183,8 +187,12 @@ export function AccountPage({
     if (!pendingAvatarFile) return;
     setAvatarBusy(true);
     try {
+      const uid = accountUser?.id || accountUser?._id || "";
+      if (uid) await invalidateUserAvatarCache(uid);
       const res = await api.uploadAvatar(pendingAvatarFile);
       syncUpdatedUser(res.user);
+      const updatedUid = res.user?.id || res.user?._id || uid;
+      if (updatedUid) notifyAvatarUpdatedAcrossTabs(updatedUid);
       setPendingAvatarFile(null);
       setAvatarPreviewUrl(null);
       showFeedback("success", res.message || "Profile picture updated.");
@@ -198,8 +206,12 @@ export function AccountPage({
   const handleRemoveAvatar = async () => {
     setAvatarBusy(true);
     try {
+      const uid = accountUser?.id || accountUser?._id || "";
+      if (uid) await invalidateUserAvatarCache(uid);
       const res = await api.removeAvatar();
       syncUpdatedUser(res.user);
+      const updatedUid = res.user?.id || res.user?._id || uid;
+      if (updatedUid) notifyAvatarUpdatedAcrossTabs(updatedUid);
       setPendingAvatarFile(null);
       setAvatarPreviewUrl(null);
       showFeedback("success", "Profile picture removed.");

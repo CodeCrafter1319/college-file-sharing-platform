@@ -198,8 +198,24 @@ export function AppContent() {
       }
     };
     window.addEventListener("storage", handleStorageSync);
-    return () => window.removeEventListener("storage", handleStorageSync);
-  }, [queryClient]);
+
+    let bc: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        bc = new BroadcastChannel("fs_avatar_sync");
+        bc.onmessage = (evt) => {
+          if (evt.data?.type === "avatar-updated" && evt.data?.userId === userId) {
+            void queryClient.invalidateQueries({ queryKey: ["auth-me", userId] });
+          }
+        };
+      } catch {}
+    }
+
+    return () => {
+      window.removeEventListener("storage", handleStorageSync);
+      if (bc) bc.close();
+    };
+  }, [queryClient, userId]);
 
   // Cached 90-day session & profile refresh (deduplicated + 5-min freshness)
   const cachedAuthMe = useMemo(
@@ -486,7 +502,7 @@ export function AppContent() {
           authToken: token,
         });
       }
-    }, 350);
+    }, 120);
 
     return () => window.clearTimeout(timer);
   }, [
