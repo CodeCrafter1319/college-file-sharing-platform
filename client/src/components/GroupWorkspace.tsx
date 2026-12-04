@@ -189,13 +189,24 @@ export function GroupWorkspace({
   // Incremental rendering for large groups (500+ files)
   const [visibleCount, setVisibleCount] = useState(60);
   const loadMoreRef = useRef<HTMLDivElement>(null);
+  const lastReportedBatchRef = useRef(1);
+  const scrollRafRef = useRef<number | null>(null);
 
   const normalizedDebouncedQuery = debouncedSearchQuery.trim().toLowerCase();
   const isFilteringActive = normalizedDebouncedQuery.length > 0 || typeFilter !== "all";
 
   useEffect(() => {
     setVisibleCount(60);
+    lastReportedBatchRef.current = 1;
   }, [group?.id, (group as any)?._id, normalizedDebouncedQuery, typeFilter, sortOrder]);
+
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current !== null) {
+        cancelAnimationFrame(scrollRafRef.current);
+      }
+    };
+  }, []);
 
   // Load remaining pages when search or type filtering is active so paginated files are included
   useEffect(() => {
@@ -528,15 +539,20 @@ export function GroupWorkspace({
         className="workspace-files-scroll-area"
         onScroll={() => {
           if (!onVisibleBatchReach || files.length <= 12) return;
-          const el = scrollAreaRef.current;
-          if (!el) return;
-          const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
-          const ratio = Math.min(1, Math.max(0, el.scrollTop / maxScroll));
-          const totalBatches = Math.ceil(files.length / 12);
-          const approxBatch = Math.max(1, Math.ceil(ratio * totalBatches));
-          if (approxBatch >= 2) {
-            onVisibleBatchReach(approxBatch);
-          }
+          if (scrollRafRef.current !== null) return;
+          scrollRafRef.current = requestAnimationFrame(() => {
+            scrollRafRef.current = null;
+            const el = scrollAreaRef.current;
+            if (!el) return;
+            const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
+            const ratio = Math.min(1, Math.max(0, el.scrollTop / maxScroll));
+            const totalBatches = Math.ceil(files.length / 12);
+            const approxBatch = Math.max(1, Math.ceil(ratio * totalBatches));
+            if (approxBatch >= 2 && approxBatch > lastReportedBatchRef.current) {
+              lastReportedBatchRef.current = approxBatch;
+              onVisibleBatchReach(approxBatch);
+            }
+          });
         }}
       >
         {isLoadingFiles || (processedFiles.length === 0 && isFilteringActive && (hasMoreFiles || isFetchingMoreFiles)) ? (
@@ -569,7 +585,6 @@ export function GroupWorkspace({
                 <div
                   key={fileId}
                   className={`file-grid-card${isCardMenuOpen ? " menu-open" : ""}`}
-                  style={{ "--card-index": Math.min(index, 12) } as React.CSSProperties}
                 >
                   {/* Card Top / Thumbnail Area */}
                   <div

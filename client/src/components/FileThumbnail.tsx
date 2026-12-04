@@ -255,7 +255,9 @@ export const FileThumbnail = React.memo(function FileThumbnail({
 
       if (fetchedBlob) {
         setManagedObjectUrl(fetchedBlob);
-        syncFileThumbnailInQueryCache(resolvedUrl);
+        if (file.thumbnailStatus !== "completed" || file.thumbnailUrl !== resolvedUrl) {
+          syncFileThumbnailInQueryCache(resolvedUrl);
+        }
       } else {
         setDisplaySrc(resolvedUrl);
       }
@@ -269,66 +271,64 @@ export const FileThumbnail = React.memo(function FileThumbnail({
   const activeSrc = displaySrc;
   const showDocumentImage = Boolean(isNearViewport && activeSrc && !imgError);
 
-  if (showDocumentImage && activeSrc) {
-    return (
-      <div ref={containerRef} className="file-card-doc-thumbnail">
-        {!imgLoaded && <div className="thumb-skeleton-shimmer" aria-hidden="true" />}
-        <img
-          src={activeSrc}
-          alt={file.originalName}
-          draggable={false}
-          loading={priority ? "eager" : "lazy"}
-          fetchPriority={priority ? "high" : "auto"}
-          decoding="async"
-          className={`thumb-webp-img ${imgLoaded ? "loaded" : "loading"} ${kind === "img" ? "is-photo" : "is-doc"}`}
-          onLoad={() => {
-            if (resolvedUrl) markLoadedThumb(effectiveUserId, resolvedUrl);
-            setImgLoaded(true);
-          }}
-          onError={async () => {
-            invalidateThumbForFile(effectiveUserId, resolvedUrl, fileId);
-            if (!retriedRefreshRef.current) {
-              retriedRefreshRef.current = true;
-              try {
-                const refreshed = await api.getThumbnailStatus(fileId);
-                if (refreshed.thumbnailUrl && refreshed.thumbnailUrl !== resolvedUrl) {
-                  setResolvedUrl(refreshed.thumbnailUrl);
-                  setDisplaySrc(refreshed.thumbnailUrl);
-                  return;
-                }
-              } catch {
-                // Fall through to badge fallback
-              }
-            }
-            setImgError(true);
-          }}
-        />
-      </div>
-    );
-  }
-
-  if (kind === "code") {
-    return (
-      <div ref={containerRef} className="file-card-code-preview">
-        <div className="code-dots">
-          <span className="dot red" />
-          <span className="dot yellow" />
-          <span className="dot green" />
-        </div>
-        <div className="code-badge-label">{label}</div>
-      </div>
-    );
-  }
-
   return (
-    <div ref={containerRef} className="file-card-badge-preview">
-      {(status === "pending" || status === "processing") && isNearViewport && (
-        <div className="thumb-pending-dot" title="Generating preview..." />
+    <div ref={containerRef} className="file-card-doc-thumbnail">
+      {showDocumentImage && activeSrc ? (
+        <>
+          {!imgLoaded && <div className="thumb-skeleton-shimmer" aria-hidden="true" />}
+          <img
+            src={activeSrc}
+            alt={file.originalName}
+            draggable={false}
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : "auto"}
+            decoding="async"
+            className={`thumb-webp-img ${imgLoaded ? "loaded" : "loading"} ${kind === "img" ? "is-photo" : "is-doc"}`}
+            onLoad={() => {
+              if (resolvedUrl) markLoadedThumb(effectiveUserId, resolvedUrl);
+              setImgLoaded(true);
+            }}
+            onError={async () => {
+              invalidateThumbForFile(effectiveUserId, resolvedUrl, fileId);
+              if (!retriedRefreshRef.current) {
+                retriedRefreshRef.current = true;
+                try {
+                  const refreshed = await api.getThumbnailStatus(fileId);
+                  if (refreshed.thumbnailUrl && refreshed.thumbnailUrl !== resolvedUrl) {
+                    setResolvedUrl(refreshed.thumbnailUrl);
+                    setDisplaySrc(refreshed.thumbnailUrl);
+                    return;
+                  }
+                } catch {
+                  // Fall through to badge fallback
+                }
+              }
+              setImgError(true);
+            }}
+          />
+        </>
+      ) : kind === "code" ? (
+        <div className="file-card-badge-preview">
+          <div className="file-card-code-preview">
+            <div className="code-dots">
+              <span className="dot red" />
+              <span className="dot yellow" />
+              <span className="dot green" />
+            </div>
+            <div className="code-badge-label">{label}</div>
+          </div>
+        </div>
+      ) : (
+        <div className="file-card-badge-preview">
+          {(status === "pending" || status === "processing") && isNearViewport && (
+            <div className="thumb-pending-dot" title="Generating preview..." />
+          )}
+          <div className="file-card-type-pill" style={{ backgroundColor: bg, color }}>
+            <span className="badge-sheet-corner" />
+            <span className="badge-label-text">{label}</span>
+          </div>
+        </div>
       )}
-      <div className="file-card-type-pill" style={{ backgroundColor: bg, color }}>
-        <span className="badge-sheet-corner" />
-        <span className="badge-label-text">{label}</span>
-      </div>
     </div>
   );
 });
