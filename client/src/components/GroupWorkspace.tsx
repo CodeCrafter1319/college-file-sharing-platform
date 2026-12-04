@@ -1,10 +1,15 @@
-import React, { useState, useMemo, useRef, useEffect } from "react";
-import { Sparkles, FileText, Clock, X } from "lucide-react";
+import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
+import { FileText, X } from "lucide-react";
 import { Icon, Avatar } from "./Icons";
 import { useToast } from "./Toast/ToastContext";
-import { Group, FileItem, api } from "../services/api";
+import { Group, FileItem } from "../services/api";
 import { getGroupVisual } from "./LeftSidebar";
-import { FileThumbnail } from "./FileThumbnail";
+import {
+  FileGridCard,
+  FileListRow,
+  FileCardSkeleton,
+  FileListRowSkeleton,
+} from "./FileCards";
 import { useDebouncedValue, useThrottledCallback, throttle } from "../utils/timing";
 
 interface GroupWorkspaceProps {
@@ -187,22 +192,43 @@ export function GroupWorkspace({
     e.dataTransfer.setData("text/plain", previewPageUrl);
   };
   // Incremental rendering for large groups (500+ files)
-  const [visibleCount, setVisibleCount] = useState(60);
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const lastReportedBatchRef = useRef(1);
   const scrollRafRef = useRef<number | null>(null);
   const scrollStopTimerRef = useRef<number | null>(null);
+  const [containerSize, setContainerSize] = useState({ width: 1024, height: 760 });
+  const [rowRange, setRowRange] = useState({ startRow: 0, endRow: 10 });
 
   const normalizedDebouncedQuery = debouncedSearchQuery.trim().toLowerCase();
   const isFilteringActive = normalizedDebouncedQuery.length > 0 || typeFilter !== "all";
 
   useEffect(() => {
-    setVisibleCount(60);
     lastReportedBatchRef.current = 1;
+    setRowRange({ startRow: 0, endRow: 10 });
     if (scrollAreaRef.current) {
       delete scrollAreaRef.current.dataset.scrolling;
     }
-  }, [group?.id, (group as any)?._id, normalizedDebouncedQuery, typeFilter, sortOrder]);
+  }, [group?.id, (group as any)?._id, normalizedDebouncedQuery, typeFilter, sortOrder, viewMode]);
+
+  // Measure scroll container via ResizeObserver for accurate grid/list virtualization
+  useEffect(() => {
+    const el = scrollAreaRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (w > 0 && h > 0) {
+        setContainerSize((prev) =>
+          prev.width === w && prev.height === h ? prev : { width: w, height: h }
+        );
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [group?.id, (group as any)?._id]);
 
   useEffect(() => {
     return () => {
@@ -267,7 +293,6 @@ export function GroupWorkspace({
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
-          setVisibleCount((prev) => prev + 60);
           if (onVisibleBatchReach) {
             const currentBatch = Math.max(2, Math.ceil(files.length / 12));
             onVisibleBatchReach(currentBatch);
@@ -284,7 +309,7 @@ export function GroupWorkspace({
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [visibleCount, hasMoreFiles, isFetchingMoreFiles, onLoadMoreFiles]);
+  }, [hasMoreFiles, isFetchingMoreFiles, onLoadMoreFiles, files.length, onVisibleBatchReach]);
 
   // Close menus on outside click
   useEffect(() => {
@@ -333,6 +358,58 @@ export function GroupWorkspace({
         return 0;
       });
   }, [files, normalizedDebouncedQuery, typeFilter, sortOrder]);
+
+  const handleToggleMenu = useCallback((fileId: string) => {
+    setOpenCardMenuId((current) => (current === fileId ? null : fileId));
+  }, []);
+
+  const handleCloseMenu = useCallback(() => {
+    setOpenCardMenuId(null);
+  }, []);
+
+  const handleDownloadNotify = useCallback(
+    (fileName: string) => {
+      showToast({
+        type: "info",
+        title: "Downloading file",
+        message: fileName,
+        duration: 2500,
+      });
+    },
+    [showToast]
+  );
+
+  // Virtualization metrics (grid & list) — quantized by CHUNK_ROWS to avoid per-row mount churn
+  const OVERSCAN_ROWS = 8;
+  const CHUNK_ROWS = 4;
+  const virtualMetrics = useMemo(() => {
+    const isGrid = viewMode === "grid";
+    const horizontalPad = containerSize.width <= 768 ? 32 : 48;
+    const innerWidth = Math.max(235, containerSize.width - horizontalPad);
+    const cols = isGrid ? Math.max(1, Math.floor((innerWidth + 18) / (235 + 18))) : 1;
+    const rowHeight = isGrid ? 217 + 18 : 56;
+    const totalRows = Math.ceil(processedFiles.length / cols);
+    const visibleRows = Math.max(1, Math.ceil((containerSize.height || 760) / rowHeight));
+    const startRow = Math.max(0, Math.min(rowRange.startRow, Math.max(0, totalRows - 1)));
+    const endRow = Math.min(
+      totalRows,
+      Math.max(rowRange.endRow, startRow + visibleRows + OVERSCAN_ROWS)
+    );
+    const startIndex = startRow * cols;
+    const endIndex = Math.min(processedFiles.length, endRow * cols);
+    const paddingTop = startRow * rowHeight;
+    const paddingBottom = Math.max(0, (totalRows - endRow) * rowHeight);
+    return {
+      cols,
+      rowHeight,
+      totalRows,
+      visibleRows,
+      startIndex,
+      endIndex,
+      paddingTop,
+      paddingBottom,
+    };
+  }, [viewMode, containerSize, processedFiles.length, rowRange]);
 
   if (!group) {
     return (
@@ -604,27 +681,64 @@ export function GroupWorkspace({
             }
           }, 180);
 
-          if (!onVisibleBatchReach || files.length <= 12) return;
           if (scrollRafRef.current !== null) return;
           scrollRafRef.current = requestAnimationFrame(() => {
             scrollRafRef.current = null;
             const currentEl = scrollAreaRef.current;
             if (!currentEl) return;
-            const maxScroll = Math.max(1, currentEl.scrollHeight - currentEl.clientHeight);
-            const ratio = Math.min(1, Math.max(0, currentEl.scrollTop / maxScroll));
-            const totalBatches = Math.ceil(files.length / 12);
-            const approxBatch = Math.max(1, Math.ceil(ratio * totalBatches));
-            if (approxBatch >= 2 && approxBatch > lastReportedBatchRef.current) {
-              lastReportedBatchRef.current = approxBatch;
-              onVisibleBatchReach(approxBatch);
+
+            // Quantize virtualized row window to CHUNK_ROWS to minimize mount/unmount churn while scrolling
+            const { rowHeight, totalRows, visibleRows } = virtualMetrics;
+            if (totalRows > 0) {
+              const firstVisibleRow = Math.max(0, Math.floor(currentEl.scrollTop / rowHeight));
+              const quantizedAnchor = Math.floor(firstVisibleRow / CHUNK_ROWS) * CHUNK_ROWS;
+              const nextStart = Math.max(0, quantizedAnchor - OVERSCAN_ROWS);
+              const nextEnd = Math.min(totalRows, quantizedAnchor + visibleRows + CHUNK_ROWS + OVERSCAN_ROWS);
+              setRowRange((prev) =>
+                prev.startRow === nextStart && prev.endRow === nextEnd
+                  ? prev
+                  : { startRow: nextStart, endRow: nextEnd }
+              );
+            }
+
+            if (onVisibleBatchReach && files.length > 12) {
+              const maxScroll = Math.max(1, currentEl.scrollHeight - currentEl.clientHeight);
+              const ratio = Math.min(1, Math.max(0, currentEl.scrollTop / maxScroll));
+              const totalBatches = Math.ceil(files.length / 12);
+              const approxBatch = Math.max(1, Math.ceil(ratio * totalBatches));
+              if (approxBatch >= 2 && approxBatch > lastReportedBatchRef.current) {
+                lastReportedBatchRef.current = approxBatch;
+                onVisibleBatchReach(approxBatch);
+              }
             }
           });
         }}
       >
-        {isLoadingFiles || (processedFiles.length === 0 && isFilteringActive && (hasMoreFiles || isFetchingMoreFiles)) ? (
+        {isLoadingFiles ? (
+          viewMode === "grid" ? (
+            <div className="workspace-file-grid">
+              {Array.from({ length: 12 }).map((_, idx) => (
+                <FileCardSkeleton key={`skel-grid-${idx}`} />
+              ))}
+            </div>
+          ) : (
+            <div className="workspace-file-list">
+              <div className="file-list-header-row">
+                <span className="col-name">Name</span>
+                <span className="col-uploader">Uploaded by</span>
+                <span className="col-size">Size</span>
+                <span className="col-date">Date</span>
+                <span className="col-actions">Actions</span>
+              </div>
+              {Array.from({ length: 8 }).map((_, idx) => (
+                <FileListRowSkeleton key={`skel-list-${idx}`} />
+              ))}
+            </div>
+          )
+        ) : processedFiles.length === 0 && isFilteringActive && (hasMoreFiles || isFetchingMoreFiles) ? (
           <div className="workspace-loading-state">
             <div className="spinner" />
-            <span>{isLoadingFiles ? "Loading group files..." : "Searching group files..."}</span>
+            <span>Searching group files...</span>
           </div>
         ) : processedFiles.length === 0 ? (
           <div className="workspace-no-files">
@@ -639,156 +753,45 @@ export function GroupWorkspace({
             </p>
           </div>
         ) : viewMode === "grid" ? (
-          /* Responsive Grid View */
-          <div className="workspace-file-grid">
-            {processedFiles.slice(0, visibleCount).map((file, index) => {
-              const fileId = file.id || file._id;
-              const { kind, label, bg, color } = getFileCategoryInfo(file.originalName, file.mimeType);
-              const isCardMenuOpen = openCardMenuId === fileId;
-              const downloadUrl = api.getDownloadUrl(fileId);
+          /* Virtualized Responsive Grid View */
+          <div
+            className="workspace-file-grid"
+            style={{
+              paddingTop: virtualMetrics.paddingTop > 0 ? virtualMetrics.paddingTop : undefined,
+              paddingBottom: virtualMetrics.paddingBottom > 0 ? virtualMetrics.paddingBottom : undefined,
+            }}
+          >
+            {processedFiles
+              .slice(virtualMetrics.startIndex, virtualMetrics.endIndex)
+              .map((file, sliceIdx) => {
+                const index = virtualMetrics.startIndex + sliceIdx;
+                const fileId = file.id || file._id;
+                const category = getFileCategoryInfo(file.originalName, file.mimeType);
 
-              return (
-                <div
-                  key={fileId}
-                  className={`file-grid-card${isCardMenuOpen ? " menu-open" : ""}`}
-                >
-                  {/* Card Top / Thumbnail Area */}
-                  <div
-                    className="file-card-preview-area"
-                    onClick={() => throttledPreviewFile(file)}
-                    title={`Click to preview ${file.originalName}`}
-                  >
-                    <FileThumbnail
-                      file={file}
-                      kind={kind}
-                      label={label}
-                      bg={bg}
-                      color={color}
-                      priority={index < 12}
-                    />
-                  </div>
-
-                  {/* Card 3-dot dropdown menu */}
-                  <div
-                    className="file-card-menu-wrap"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <button
-                      className="file-card-menu-trigger"
-                      onClick={() =>
-                        setOpenCardMenuId((current) => (current === fileId ? null : fileId))
-                      }
-                      title="Actions"
-                    >
-                      <Icon name="more" size={15} />
-                    </button>
-
-                    {isCardMenuOpen && (
-                      <div className="card-context-menu">
-                        <button
-                          className="card-context-item menu-action-hover"
-                          onClick={() => {
-                            setOpenCardMenuId(null);
-                            onPreviewFile(file);
-                          }}
-                        >
-                          <Icon name="eye" size={14} />
-                          <span>Preview</span>
-                        </button>
-
-                        <a
-                          href={downloadUrl}
-                          download={file.originalName}
-                          className="card-context-item menu-action-hover"
-                          onClick={() => {
-                            setOpenCardMenuId(null);
-                            showToast({
-                              type: "info",
-                              title: "Downloading file",
-                              message: file.originalName,
-                              duration: 2500,
-                            });
-                          }}
-                        >
-                          <Icon name="download" size={14} />
-                          <span>Download</span>
-                        </a>
-
-                        {isSupportedAIFile(file.originalName) && (
-                          <button
-                            className="card-context-item ai-accent menu-action-hover"
-                            onClick={() => {
-                              setOpenCardMenuId(null);
-                              window.open(`/ai-study/${fileId}`, "_blank", "noopener,noreferrer");
-                            }}
-                          >
-                            <Sparkles size={14} />
-                            <span>Analyze with AI</span>
-                          </button>
-                        )}
-
-                        {(file.canDelete || group.role === "admin") && (
-                          <>
-                            <div className="card-context-divider" role="separator" />
-                            <button
-                              className="card-context-item danger"
-                              onClick={() => {
-                                setOpenCardMenuId(null);
-                                onDeleteFile(file);
-                              }}
-                            >
-                              <Icon name="trash" size={14} />
-                              <span>Delete</span>
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Card Bottom / File Details */}
-                  <div className="file-card-details">
-                    <h4
-                      className="file-card-filename"
-                      title={`${file.originalName} (Drag name to a new tab or window to open)`}
-                      draggable
-                      onDragStart={(e) => handleFileNameDragStart(e, fileId)}
-                      onClick={() => onPreviewFile(file)}
-                    >
-                      {file.originalName}
-                    </h4>
-
-                    {/* Uploader Row */}
-                    <div className="file-card-uploader-row">
-                      <Avatar
-                        name={file.uploadedBy?.name}
-                        avatarUrl={file.uploadedBy?.avatar}
-                        size={20}
-                      />
-                      <span className="file-card-uploader-name" title={file.uploadedBy?.name}>
-                        {file.uploadedBy?.name || "Member"}
-                      </span>
-                    </div>
-
-                    {/* Size and Time */}
-                    <div className="file-card-meta-row">
-                      <span className="file-card-meta-item">
-                        <FileText size={12} aria-hidden="true" />
-                        <span>{file.size}</span>
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="file-card-meta-item">
-                        <Clock size={12} aria-hidden="true" />
-                        <span>{formatCardTime(file.createdAt)}</span>
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+                return (
+                  <FileGridCard
+                    key={fileId}
+                    file={file}
+                    fileId={fileId}
+                    category={category}
+                    isPriority={index < 12}
+                    isMenuOpen={openCardMenuId === fileId}
+                    isGroupAdmin={group.role === "admin"}
+                    isAiSupported={isSupportedAIFile(file.originalName)}
+                    formattedTime={formatCardTime(file.createdAt)}
+                    onToggleMenu={handleToggleMenu}
+                    onCloseMenu={handleCloseMenu}
+                    onPreview={onPreviewFile}
+                    onThrottledPreview={throttledPreviewFile}
+                    onDelete={onDeleteFile}
+                    onDownloadNotify={handleDownloadNotify}
+                    onDragStart={handleFileNameDragStart}
+                  />
+                );
+              })}
           </div>
         ) : (
-          /* List / Table View */
+          /* Virtualized List / Table View */
           <div className="workspace-file-list">
             <div className="file-list-header-row">
               <span className="col-name">Name</span>
@@ -798,106 +801,45 @@ export function GroupWorkspace({
               <span className="col-actions">Actions</span>
             </div>
 
-            {processedFiles.slice(0, visibleCount).map((file, index) => {
-              const fileId = file.id || file._id;
-              const { label, bg, color } = getFileCategoryInfo(file.originalName, file.mimeType);
-              const downloadUrl = api.getDownloadUrl(fileId);
+            <div
+              style={{
+                paddingTop: virtualMetrics.paddingTop > 0 ? virtualMetrics.paddingTop : undefined,
+                paddingBottom: virtualMetrics.paddingBottom > 0 ? virtualMetrics.paddingBottom : undefined,
+              }}
+            >
+              {processedFiles
+                .slice(virtualMetrics.startIndex, virtualMetrics.endIndex)
+                .map((file) => {
+                  const fileId = file.id || file._id;
+                  const category = getFileCategoryInfo(file.originalName, file.mimeType);
 
-              return (
-                <div
-                  key={fileId}
-                  className="file-list-row"
-                  style={{ "--row-index": Math.min(index, 15) } as React.CSSProperties}
-                >
-                  <div className="col-name file-list-name-col" onClick={() => onPreviewFile(file)}>
-                    <span
-                      className="file-list-badge"
-                      style={{ backgroundColor: bg, color: color }}
-                    >
-                      {label}
-                    </span>
-                    <span
-                      className="file-name-text"
-                      title={`${file.originalName} (Drag name to a new tab or window to open)`}
-                      draggable
-                      onDragStart={(e) => handleFileNameDragStart(e, fileId)}
-                    >
-                      {file.originalName}
-                    </span>
-                  </div>
-
-                  <div className="col-uploader file-list-uploader-col">
-                    <Avatar
-                      name={file.uploadedBy?.name}
-                      avatarUrl={file.uploadedBy?.avatar}
-                      size={22}
+                  return (
+                    <FileListRow
+                      key={fileId}
+                      file={file}
+                      fileId={fileId}
+                      category={category}
+                      isGroupAdmin={group.role === "admin"}
+                      isAiSupported={isSupportedAIFile(file.originalName)}
+                      formattedTime={formatCardTime(file.createdAt)}
+                      onPreview={onPreviewFile}
+                      onDelete={onDeleteFile}
+                      onDownloadNotify={handleDownloadNotify}
+                      onDragStart={handleFileNameDragStart}
                     />
-                    <span>{file.uploadedBy?.name || "Member"}</span>
-                  </div>
-
-                  <div className="col-size">{file.size}</div>
-                  <div className="col-date">{formatCardTime(file.createdAt)}</div>
-
-                  <div className="col-actions file-list-actions-col">
-                    <button
-                      className="list-action-btn menu-action-hover"
-                      title="Preview"
-                      onClick={() => onPreviewFile(file)}
-                    >
-                      <Icon name="eye" size={15} />
-                    </button>
-
-                    <a
-                      href={downloadUrl}
-                      download={file.originalName}
-                      className="list-action-btn menu-action-hover"
-                      title="Download"
-                      onClick={() =>
-                        showToast({
-                          type: "info",
-                          title: "Downloading file",
-                          message: file.originalName,
-                          duration: 2500,
-                        })
-                      }
-                    >
-                      <Icon name="download" size={15} />
-                    </a>
-
-                    {isSupportedAIFile(file.originalName) && (
-                      <button
-                        className="list-action-btn ai-accent menu-action-hover"
-                        title="Analyze with AI"
-                        onClick={() => window.open(`/ai-study/${fileId}`, "_blank", "noopener,noreferrer")}
-                      >
-                        <Sparkles size={15} />
-                      </button>
-                    )}
-
-                    {(file.canDelete || group.role === "admin") && (
-                      <button
-                        className="list-action-btn danger"
-                        title="Delete"
-                        onClick={() => onDeleteFile(file)}
-                      >
-                        <Icon name="trash" size={15} />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+                  );
+                })}
+            </div>
           </div>
         )}
 
-        {(processedFiles.length > visibleCount || hasMoreFiles) && (
+        {hasMoreFiles && (
           <div ref={loadMoreRef} className="workspace-load-more-sentinel">
             <button
               type="button"
               className="btn-load-more-files"
               disabled={isFetchingMoreFiles}
               onClick={() => {
-                setVisibleCount((prev) => prev + 60);
                 if (hasMoreFiles && !isFetchingMoreFiles && onLoadMoreFiles) {
                   onLoadMoreFiles();
                 }
@@ -905,7 +847,7 @@ export function GroupWorkspace({
             >
               {isFetchingMoreFiles
                 ? "Loading more files..."
-                : `Showing ${Math.min(visibleCount, processedFiles.length)} files · Load more`}
+                : `Showing ${processedFiles.length} files · Load more`}
             </button>
           </div>
         )}

@@ -1794,26 +1794,49 @@ button {
   padding: 11px 16px;
   border-bottom: 1px solid var(--border-secondary);
   font-size: 13px;
-  transition: background-color 0.18s ease, border-color 0.18s ease;
-  animation: rowEntrance 0.22s cubic-bezier(0.16, 1, 0.3, 1) backwards;
-  animation-delay: calc(var(--row-index, 0) * 20ms);
-}
-
-@keyframes rowEntrance {
-  from {
-    opacity: 0;
-    transform: translateX(-6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
+  contain: layout style;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
 }
 .file-list-row:last-child {
   border-bottom: none;
 }
-.file-list-row:hover {
-  background: var(--bg-sidebar-hover);
+@media (hover: hover) and (pointer: fine) {
+  .workspace-files-scroll-area:not([data-scrolling="true"]) .file-list-row:hover {
+    background: var(--bg-sidebar-hover);
+  }
+}
+
+/* Predefined File Card & Row Skeleton Placeholders */
+.file-grid-card-skeleton,
+.file-list-row-skeleton {
+  pointer-events: none;
+  user-select: none;
+}
+.skeleton-line {
+  border-radius: 6px;
+  background: linear-gradient(90deg, #1E1E1E 25%, #2A2A2A 50%, #1E1E1E 75%);
+  background-size: 200% 100%;
+  animation: thumbShimmer 1.4s infinite linear;
+}
+.skeleton-title {
+  height: 14px;
+  width: 78%;
+  margin-bottom: 2px;
+}
+.skeleton-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #242424;
+  flex-shrink: 0;
+}
+.skeleton-uploader {
+  height: 12px;
+  width: 52%;
+}
+.skeleton-meta {
+  height: 11px;
+  width: 60%;
 }
 .col-name { min-width: 0; }
 .col-uploader { min-width: 0; overflow: hidden; }

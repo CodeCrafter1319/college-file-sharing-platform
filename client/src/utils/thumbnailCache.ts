@@ -75,6 +75,62 @@ export function buildThumbnailCacheKey(
   return `${userId}:${fileId}:v${thumbnailVersion}`;
 }
 
+// Bounded in-memory LRU Object URL cache so virtualized cards reuse decoded blob: URLs synchronously
+const MAX_OBJECT_URL_CACHE = 250;
+const objectUrlLruCache = new Map<string, string>();
+
+export function getCachedObjectUrl(cacheKey: string): string | null {
+  const existing = objectUrlLruCache.get(cacheKey);
+  if (!existing) return null;
+  // Refresh LRU recency
+  objectUrlLruCache.delete(cacheKey);
+  objectUrlLruCache.set(cacheKey, existing);
+  return existing;
+}
+
+export function getOrCreateCachedObjectUrl(cacheKey: string, blob: Blob): string {
+  const existing = getCachedObjectUrl(cacheKey);
+  if (existing) return existing;
+
+  const url = URL.createObjectURL(blob);
+  objectUrlLruCache.set(cacheKey, url);
+
+  while (objectUrlLruCache.size > MAX_OBJECT_URL_CACHE) {
+    const oldest = objectUrlLruCache.entries().next().value;
+    if (!oldest) break;
+    const [oldKey, oldUrl] = oldest;
+    objectUrlLruCache.delete(oldKey);
+    try {
+      URL.revokeObjectURL(oldUrl);
+    } catch {}
+  }
+
+  return url;
+}
+
+function revokeObjectUrlsByFile(userId: string | null | undefined, fileId: string): void {
+  const needle = `:${fileId}:`;
+  for (const [key, url] of objectUrlLruCache.entries()) {
+    if (key.includes(needle) && (!userId || key.startsWith(`${userId}:`))) {
+      objectUrlLruCache.delete(key);
+      try {
+        URL.revokeObjectURL(url);
+      } catch {}
+    }
+  }
+}
+
+function clearObjectUrlsForUser(userId?: string | null): void {
+  for (const [key, url] of objectUrlLruCache.entries()) {
+    if (!userId || key.startsWith(`${userId}:`)) {
+      objectUrlLruCache.delete(key);
+      try {
+        URL.revokeObjectURL(url);
+      } catch {}
+    }
+  }
+}
+
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 let didCleanupThisSession = false;
 
@@ -292,6 +348,7 @@ export async function deleteThumbnailCacheByFile(
 ): Promise<void> {
   if (!fileId) return;
   cancelFilePrefetch(fileId);
+  revokeObjectUrlsByFile(userId, fileId);
   try {
     const db = await openThumbnailDB();
     if (!db) return;
@@ -320,6 +377,7 @@ export async function deleteThumbnailCacheByFile(
 
 export async function clearUserThumbnailCache(userId?: string | null): Promise<void> {
   cancelAllPrefetch();
+  clearObjectUrlsForUser(userId);
   try {
     const db = await openThumbnailDB();
     if (!db) return;

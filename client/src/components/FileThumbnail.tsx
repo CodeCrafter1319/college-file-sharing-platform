@@ -9,8 +9,11 @@ import {
 } from "../utils/clientCache";
 import {
   THUMB_PRIORITY,
+  buildThumbnailCacheKey,
   fetchAndCacheThumbnailBlob,
+  getCachedObjectUrl,
   getCachedThumbnailBlob,
+  getOrCreateCachedObjectUrl,
   getThumbnailCacheStats,
 } from "../utils/thumbnailCache";
 
@@ -41,17 +44,23 @@ export const FileThumbnail = React.memo(function FileThumbnail({
   const effectiveUserId = userId ?? getUserInfo()?.id ?? getUserInfo()?._id ?? null;
   const fileId = file.id || file._id;
   const thumbVersion = file.thumbnailVersion || 1;
+  const stableCacheKey =
+    effectiveUserId && fileId
+      ? buildThumbnailCacheKey(effectiveUserId, fileId, thumbVersion)
+      : "";
+  const initialObjectUrl = stableCacheKey ? getCachedObjectUrl(stableCacheKey) : null;
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const objectUrlRef = useRef<string | null>(null);
   const retriedRefreshRef = useRef(false);
 
-  const [isNearViewport, setIsNearViewport] = useState(priority);
+  const [isNearViewport, setIsNearViewport] = useState(priority || Boolean(initialObjectUrl));
   const [resolvedUrl, setResolvedUrl] = useState<string | null>(file.thumbnailUrl || null);
-  const [displaySrc, setDisplaySrc] = useState<string | null>(null);
-  const [status, setStatus] = useState(file.thumbnailStatus || "pending");
+  const [displaySrc, setDisplaySrc] = useState<string | null>(initialObjectUrl);
+  const [status, setStatus] = useState(
+    initialObjectUrl ? "completed" : file.thumbnailStatus || "pending"
+  );
   const [imgLoaded, setImgLoaded] = useState<boolean>(() =>
-    Boolean(file.thumbnailUrl && hasLoadedThumb(effectiveUserId, file.thumbnailUrl))
+    Boolean(initialObjectUrl || (file.thumbnailUrl && hasLoadedThumb(effectiveUserId, file.thumbnailUrl)))
   );
   const [imgError, setImgError] = useState(false);
 
@@ -97,26 +106,14 @@ export const FileThumbnail = React.memo(function FileThumbnail({
   };
 
   const setManagedObjectUrl = (blob: Blob) => {
-    const nextUrl = URL.createObjectURL(blob);
-    if (objectUrlRef.current && objectUrlRef.current !== nextUrl) {
-      URL.revokeObjectURL(objectUrlRef.current);
-    }
-    objectUrlRef.current = nextUrl;
+    const nextUrl = stableCacheKey
+      ? getOrCreateCachedObjectUrl(stableCacheKey, blob)
+      : URL.createObjectURL(blob);
     setDisplaySrc(nextUrl);
     setStatus("completed");
     setImgLoaded(true);
     setImgError(false);
   };
-
-  // Revoke any created Object URL on unmount
-  useEffect(() => {
-    return () => {
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current);
-        objectUrlRef.current = null;
-      }
-    };
-  }, []);
 
   // Sync if parent file prop updates from React Query (never downgrade a completed/cached state back to pending)
   useEffect(() => {
