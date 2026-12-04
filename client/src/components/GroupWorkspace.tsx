@@ -680,7 +680,7 @@ export function GroupWorkspace({
         {isLoadingFiles ? (
           viewMode === "grid" ? (
             <div className="workspace-file-grid">
-              {Array.from({ length: 12 }).map((_, idx) => (
+              {Array.from({ length: 8 }).map((_, idx) => (
                 <FileCardSkeleton key={`skel-grid-${idx}`} />
               ))}
             </div>
@@ -818,7 +818,7 @@ export function GroupWorkspace({
               )}
             </button>
           </div>
-        ) : processedFiles.length > 24 ? (
+        ) : processedFiles.length > 8 ? (
           <div className="workspace-load-more-sentinel">
             <span className="workspace-no-more-files">No more files</span>
           </div>
