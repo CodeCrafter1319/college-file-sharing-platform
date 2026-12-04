@@ -572,6 +572,27 @@ export function AppContent() {
       const deletedFileId = fileToDelete.id || fileToDelete._id;
       await api.deleteFile(deletedFileId);
       invalidateThumbForFile(userId, deletedThumbUrl, deletedFileId);
+
+      // Immediately remove the deleted file from React Query cache so it disappears without waiting for refetch
+      queryClient.setQueriesData<any>(
+        { queryKey: ["group-files", userId, selectedGroupId] },
+        (oldData: any) => {
+          if (!oldData || !Array.isArray(oldData.pages)) return oldData;
+          return {
+            ...oldData,
+            pages: oldData.pages.map((p: any) => ({
+              ...p,
+              files: Array.isArray(p.files)
+                ? p.files.filter((f: any) => (f.id || f._id) !== deletedFileId)
+                : p.files,
+              pagination: p.pagination
+                ? { ...p.pagination, total: Math.max(0, (p.pagination.total || 0) - 1) }
+                : p.pagination,
+            })),
+          };
+        }
+      );
+
       invalidateGroupFilesCache(queryClient, userId, selectedGroupId);
       invalidateGroupCaches(queryClient, userId);
       queryClient.invalidateQueries({ queryKey: ["admin-files"] });
