@@ -26,6 +26,8 @@ function buildKey(userId: string, scope: string): string {
   return `${CACHE_PREFIX}:${userId}:${scope}`;
 }
 
+const STALE_RETENTION_MS = 24 * 60 * 60 * 1000; // Retain up to 24h for instant stale-while-revalidate
+
 export function readUserCache<T>(
   userId: string | null | undefined,
   scope: string,
@@ -37,7 +39,10 @@ export function readUserCache<T>(
     if (!raw) return undefined;
     const parsed = JSON.parse(raw) as CachedEnvelope<T>;
     if (!parsed || typeof parsed.updatedAt !== "number") return undefined;
-    if (Date.now() - parsed.updatedAt > maxAgeMs) {
+    // Only evict truly ancient entries (> 24h); entries older than maxAgeMs are still
+    // returned so React Query renders instantly and revalidates in the background via initialDataUpdatedAt.
+    const retentionMs = Math.max(maxAgeMs, STALE_RETENTION_MS);
+    if (Date.now() - parsed.updatedAt > retentionMs) {
       window.localStorage.removeItem(buildKey(userId, scope));
       return undefined;
     }

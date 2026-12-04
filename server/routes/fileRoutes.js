@@ -23,7 +23,7 @@ const { classifyFileForThumbnail } = require('../services/thumbnailGenerator');
 const { enqueueThumbnailJob } = require('../services/thumbnailQueue');
 
 const groupSyncTimestamps = new Map();
-const GROUP_SYNC_TTL_MS = 10_000; // 10s throttle to avoid spamming R2 on rapid tab switches
+const GROUP_SYNC_TTL_MS = 60_000; // 60s throttle for background R2 orphan sync
 
 /**
  * Reconciles MongoDB File records for a group against Cloudflare R2 in a single ListObjectsV2 call.
@@ -287,9 +287,13 @@ router.get('/group/:groupId', requireAuth, async (req, res) => {
     const pageNum = Math.max(parseInt(page, 10) || 1, 1);
     const limitNum = Math.min(Math.max(parseInt(limit, 10) || 60, 1), 200);
 
-    // Sync MongoDB with Cloudflare R2 on initial/hard-refresh load (1 fast ListObjectsV2 call)
+    // Sync MongoDB with Cloudflare R2 (blocking only on explicit ?sync=true; otherwise non-blocking background)
     if (pageNum === 1) {
-      await syncGroupFilesWithR2(groupId, req.query.sync === 'true');
+      if (req.query.sync === 'true') {
+        await syncGroupFilesWithR2(groupId, true);
+      } else {
+        void syncGroupFilesWithR2(groupId, false).catch(() => {});
+      }
     }
 
     let fileQuery = File.find(query)
