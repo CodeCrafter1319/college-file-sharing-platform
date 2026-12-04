@@ -28,7 +28,7 @@ interface GroupWorkspaceProps {
   hasMoreFiles?: boolean;
   isFetchingMoreFiles?: boolean;
   onLoadMoreFiles?: () => void;
-  onVisibleBatchReach?: (batch: number) => void;
+  onFilterActiveChange?: (active: boolean) => void;
 }
 
 // Category & badge helper
@@ -98,7 +98,7 @@ export function GroupWorkspace({
   hasMoreFiles = false,
   isFetchingMoreFiles = false,
   onLoadMoreFiles,
-  onVisibleBatchReach,
+  onFilterActiveChange,
 }: GroupWorkspaceProps) {
   const { showToast } = useToast();
   // Toolbar state
@@ -280,36 +280,10 @@ export function GroupWorkspace({
     };
   }, [group?.id, (group as any)?._id]);
 
-  // Load remaining pages when search or type filtering is active so paginated files are included
+  // Notify parent when search or type filtering is active so all pages can be searched
   useEffect(() => {
-    if (isFilteringActive && hasMoreFiles && !isFetchingMoreFiles && onLoadMoreFiles) {
-      onLoadMoreFiles();
-    }
-  }, [isFilteringActive, hasMoreFiles, isFetchingMoreFiles, onLoadMoreFiles, files.length]);
-
-  useEffect(() => {
-    const el = loadMoreRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          if (onVisibleBatchReach) {
-            const currentBatch = Math.max(2, Math.ceil(files.length / 12));
-            onVisibleBatchReach(currentBatch);
-          }
-          if (hasMoreFiles && !isFetchingMoreFiles && onLoadMoreFiles) {
-            onLoadMoreFiles();
-          }
-        }
-      },
-      {
-        root: scrollAreaRef.current,
-        rootMargin: "800px 0px",
-      }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [hasMoreFiles, isFetchingMoreFiles, onLoadMoreFiles, files.length, onVisibleBatchReach]);
+    onFilterActiveChange?.(isFilteringActive);
+  }, [isFilteringActive, onFilterActiveChange]);
 
   // Close menus on outside click
   useEffect(() => {
@@ -700,17 +674,6 @@ export function GroupWorkspace({
                   : { startRow: nextStart, endRow: nextEnd }
               );
             }
-
-            if (onVisibleBatchReach && files.length > 12) {
-              const maxScroll = Math.max(1, currentEl.scrollHeight - currentEl.clientHeight);
-              const ratio = Math.min(1, Math.max(0, currentEl.scrollTop / maxScroll));
-              const totalBatches = Math.ceil(files.length / 12);
-              const approxBatch = Math.max(1, Math.ceil(ratio * totalBatches));
-              if (approxBatch >= 2 && approxBatch > lastReportedBatchRef.current) {
-                lastReportedBatchRef.current = approxBatch;
-                onVisibleBatchReach(approxBatch);
-              }
-            }
           });
         }}
       >
@@ -833,11 +796,11 @@ export function GroupWorkspace({
           </div>
         )}
 
-        {hasMoreFiles && (
-          <div ref={loadMoreRef} className="workspace-load-more-sentinel">
+        {hasMoreFiles ? (
+          <div className="workspace-load-more-sentinel">
             <button
               type="button"
-              className="btn-load-more-files"
+              className="btn-load-more-files btn-view-more"
               disabled={isFetchingMoreFiles}
               onClick={() => {
                 if (hasMoreFiles && !isFetchingMoreFiles && onLoadMoreFiles) {
@@ -845,12 +808,21 @@ export function GroupWorkspace({
                 }
               }}
             >
-              {isFetchingMoreFiles
-                ? "Loading more files..."
-                : `Showing ${processedFiles.length} files · Load more`}
+              {isFetchingMoreFiles ? (
+                <>
+                  <span className="btn-spinner-sm" aria-hidden="true" />
+                  <span>Loading more files...</span>
+                </>
+              ) : (
+                <span>View More</span>
+              )}
             </button>
           </div>
-        )}
+        ) : processedFiles.length > 24 ? (
+          <div className="workspace-load-more-sentinel">
+            <span className="workspace-no-more-files">No more files</span>
+          </div>
+        ) : null}
       </div>
     </section>
   );

@@ -1590,6 +1590,39 @@ button {
   background: #262626;
   color: #FFFFFF;
 }
+.btn-load-more-files.btn-view-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #151515;
+  border: 1px solid #303030;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 22px;
+  border-radius: 10px;
+}
+.btn-load-more-files.btn-view-more:hover:not(:disabled) {
+  border-color: #FF8500;
+  color: #FF8500;
+  background: rgba(255, 133, 0, 0.08);
+}
+.btn-load-more-files.btn-view-more:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+.btn-spinner-sm {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 133, 0, 0.28);
+  border-top-color: #FF8500;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+.workspace-no-more-files {
+  font-size: 12.5px;
+  color: #787878;
+}
 .file-card-image-thumbnail img {
   width: 100%;
   height: 100%;

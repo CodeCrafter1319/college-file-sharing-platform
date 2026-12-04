@@ -381,7 +381,9 @@ export function AppContent() {
     return groups.find((g) => (g.id || g._id) === selectedGroupId) || null;
   }, [groups, selectedGroupId]);
 
-  // Cached First 12 Files for Selected Group (3-min freshness)
+  const PAGE_SIZE = 24;
+
+  // Cached First 24 Files for Selected Group (3-min freshness)
   const fileScope = `group-files:${selectedGroupId || "none"}:${activeMemberFilter?.id || "all"}`;
   const cachedGroupFiles = useMemo(
     () => (selectedGroupId ? readUserCache<FileItem[]>(userId, fileScope, CACHE_TTL.FILE_LIST_MS) : undefined),
@@ -401,12 +403,12 @@ export function AppContent() {
     initialPageParam: 1,
     queryFn: async ({ pageParam }) => {
       if (!selectedGroupId) {
-        return { files: [] as FileItem[], pagination: { page: 1, limit: 12, total: 0, totalPages: 1, hasMore: false } };
+        return { files: [] as FileItem[], pagination: { page: 1, limit: PAGE_SIZE, total: 0, totalPages: 1, hasMore: false } };
       }
       const res = await api.getGroupFilesPaginated(selectedGroupId, {
         uploaderId: activeMemberFilter?.id,
         page: pageParam,
-        limit: 12,
+        limit: PAGE_SIZE,
       });
       if (pageParam === 1) {
         writeUserCache(userId, fileScope, res.files);
@@ -425,10 +427,10 @@ export function AppContent() {
               files: cachedGroupFiles.data,
               pagination: {
                 page: 1,
-                limit: 12,
+                limit: PAGE_SIZE,
                 total: cachedGroupFiles.data.length,
                 totalPages: 1,
-                hasMore: cachedGroupFiles.data.length >= 12,
+                hasMore: cachedGroupFiles.data.length >= PAGE_SIZE,
               },
             },
           ],
@@ -438,84 +440,93 @@ export function AppContent() {
     initialDataUpdatedAt: cachedGroupFiles?.updatedAt,
   });
 
-  const files = useMemo(
-    () => filesData?.pages.flatMap((page) => page.files) ?? [],
-    [filesData]
-  );
+  // Deduplicate files across pages to prevent duplicates if uploads/deletions shift offsets
+  const allLoadedFiles = useMemo(() => {
+    const raw = filesData?.pages.flatMap((page) => page.files) ?? [];
+    const seen = new Set<string>();
+    const deduped: FileItem[] = [];
+    for (const f of raw) {
+      const id = f.id || f._id;
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      deduped.push(f);
+    }
+    return deduped;
+  }, [filesData]);
 
-  // Adaptive Background Thumbnail Prefetching (batches of 12)
-  const [visibleBatch, setVisibleBatch] = useState(1);
+  // 24-file batch display state + asynchronous background metadata prefetching
+  const [displayedBatches, setDisplayedBatches] = useState(1);
+  const [isFilterExpanded, setIsFilterExpanded] = useState(false);
   const prevGroupIdRef = useRef<string | null>(null);
-  const prefetchedBatchesRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (prevGroupIdRef.current && prevGroupIdRef.current !== selectedGroupId) {
       cancelGroupPrefetch(prevGroupIdRef.current);
     }
     prevGroupIdRef.current = selectedGroupId;
-    setVisibleBatch(1);
-    prefetchedBatchesRef.current.clear();
-  }, [selectedGroupId]);
+    setDisplayedBatches(1);
+    setIsFilterExpanded(false);
+  }, [selectedGroupId, activeMemberFilter?.id]);
 
+  // Expose only displayed batches (24, 48, 72...) unless search/type filter needs all loaded
+  const displayedLimit = displayedBatches * PAGE_SIZE;
+  const files = useMemo(
+    () => (isFilterExpanded ? allLoadedFiles : allLoadedFiles.slice(0, displayedLimit)),
+    [allLoadedFiles, displayedLimit, isFilterExpanded]
+  );
+
+  // Asynchronous background metadata prefetch for the NEXT 24-file batch ONLY
+  // Yields 300ms so initial 24 metadata + first 12 priority thumbnails get network priority
+  // Never prefetches thumbnails for undisplayed batches
   useEffect(() => {
-    if (!isAuthenticated || !userId || !selectedGroupId || activeMemberFilter?.id) return;
-    if (files.length === 0) return;
+    if (!isAuthenticated || !userId || !selectedGroupId) return;
+    if (isLoadingFiles || isFetchingMoreFiles || !hasMoreFiles) return;
 
-    const targetBatch = visibleBatch + 1;
-    const batchKey = `${selectedGroupId}:${targetBatch}`;
-    if (prefetchedBatchesRef.current.has(batchKey)) return;
+    const loadedCount = allLoadedFiles.length;
+    const needsNextBatchPrefetch = loadedCount <= displayedLimit;
+    if (!needsNextBatchPrefetch && !isFilterExpanded) return;
 
-    const timer = window.setTimeout(async () => {
+    const timer = window.setTimeout(() => {
       if (typeof document !== "undefined" && document.hidden) return;
-      const startIdx = (targetBatch - 1) * 12;
-
-      if (files.length <= startIdx) {
-        if (hasMoreFiles && !isFetchingMoreFiles) {
-          void fetchMoreFiles();
-        }
-        return;
+      if (!isFetchingMoreFiles && hasMoreFiles) {
+        void fetchMoreFiles();
       }
-
-      prefetchedBatchesRef.current.add(batchKey);
-      const batchSlice = files.slice(startIdx, startIdx + 12);
-      const token = getAuthToken();
-
-      for (const f of batchSlice) {
-        if (f.thumbnailStatus !== "completed" || !f.thumbnailUrl) continue;
-        const fId = f.id || f._id;
-        const fVer = f.thumbnailVersion || 1;
-        const alreadyCached = await getCachedThumbnailBlob(userId, fId, fVer, false);
-        if (alreadyCached) continue;
-
-        void fetchAndCacheThumbnailBlob({
-          userId,
-          fileId: fId,
-          groupId: selectedGroupId,
-          thumbnailVersion: fVer,
-          presignedUrl: f.thumbnailUrl,
-          priority: THUMB_PRIORITY.PREFETCH,
-          refreshPresignedUrl: async () => {
-            const refreshed = await api.getThumbnailStatus(fId);
-            return refreshed.thumbnailUrl || null;
-          },
-          rawEndpointUrl: api.getThumbnailRawUrl(fId),
-          authToken: token,
-        });
-      }
-    }, 120);
+    }, isFilterExpanded ? 80 : 300);
 
     return () => window.clearTimeout(timer);
   }, [
     isAuthenticated,
     userId,
     selectedGroupId,
-    activeMemberFilter?.id,
-    files,
-    visibleBatch,
-    hasMoreFiles,
+    isLoadingFiles,
     isFetchingMoreFiles,
+    hasMoreFiles,
+    allLoadedFiles.length,
+    displayedLimit,
+    isFilterExpanded,
     fetchMoreFiles,
   ]);
+
+  const hasMoreToDisplay = useMemo(() => {
+    if (isFilterExpanded) return Boolean(hasMoreFiles);
+    return allLoadedFiles.length > displayedLimit || Boolean(hasMoreFiles);
+  }, [isFilterExpanded, allLoadedFiles.length, displayedLimit, hasMoreFiles]);
+
+  const isNextBatchLoading = Boolean(
+    !isFilterExpanded && allLoadedFiles.length <= displayedLimit && isFetchingMoreFiles
+  );
+
+  const handleViewMore = useCallback(() => {
+    setDisplayedBatches((prev) => {
+      const nextBatches = prev + 1;
+      const nextLimit = nextBatches * PAGE_SIZE;
+      // Only fetch if not already prefetched in React Query
+      if (allLoadedFiles.length < nextLimit && hasMoreFiles && !isFetchingMoreFiles) {
+        void fetchMoreFiles();
+      }
+      return nextBatches;
+    });
+  }, [allLoadedFiles.length, hasMoreFiles, isFetchingMoreFiles, fetchMoreFiles]);
 
   // Create Group Mutation
   const createGroupMutation = useMutation({
@@ -861,16 +872,10 @@ export function AppContent() {
               onBackToSidebar={() => setMobileView("sidebar")}
               activeMemberFilter={activeMemberFilter}
               totalFilesCount={filesData?.pages?.[0]?.pagination?.total}
-              hasMoreFiles={Boolean(hasMoreFiles)}
-              isFetchingMoreFiles={isFetchingMoreFiles}
-              onLoadMoreFiles={() => {
-                if (hasMoreFiles && !isFetchingMoreFiles) {
-                  void fetchMoreFiles();
-                }
-              }}
-              onVisibleBatchReach={(batchNum) => {
-                setVisibleBatch((prev) => (batchNum > prev ? batchNum : prev));
-              }}
+              hasMoreFiles={hasMoreToDisplay}
+              isFetchingMoreFiles={isNextBatchLoading}
+              onLoadMoreFiles={handleViewMore}
+              onFilterActiveChange={setIsFilterExpanded}
               onClearMemberFilter={() => {
                 setActiveMemberFilter(null);
                 if (selectedGroupId) navigate(`/app/groups/${selectedGroupId}`);
