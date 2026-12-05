@@ -77,12 +77,15 @@ const uploadThumbnailToR2 = async (buffer, key) => {
   return key;
 };
 
-// Helper function to get a presigned download URL
-const getPresignedUrl = async (filename) => {
+// Helper function to get a presigned download URL (forces attachment download with original filename)
+const getPresignedUrl = async (filename, originalName = '', mimeType = '') => {
   const signingDate = await getSyncedR2Date();
+  const safeName = originalName ? originalName.replace(/["\r\n]/g, '_') : '';
   const command = new GetObjectCommand({
     Bucket: getBucketName(),
-    Key: filename
+    Key: filename,
+    ...(safeName ? { ResponseContentDisposition: `attachment; filename="${safeName}"` } : {}),
+    ...(mimeType ? { ResponseContentType: mimeType } : {}),
   });
   return await getSignedUrl(s3Client, command, { expiresIn: 3600, signingDate });
 };

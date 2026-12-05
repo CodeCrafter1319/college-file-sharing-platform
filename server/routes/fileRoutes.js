@@ -523,7 +523,7 @@ router.get('/:id/download', requireAuth, async (req, res) => {
       return res.status(404).json({ message: 'This file was removed from cloud storage and has been synced.' });
     }
 
-    const downloadUrl = await getPresignedUrl(file.storageKey);
+    const downloadUrl = await getPresignedUrl(file.storageKey, file.originalName, file.mimeType);
 
     if (req.query.redirect === 'true') {
       return res.redirect(downloadUrl);

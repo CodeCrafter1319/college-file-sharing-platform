@@ -383,9 +383,9 @@ export function AppContent() {
     return groups.find((g) => (g.id || g._id) === selectedGroupId) || null;
   }, [groups, selectedGroupId]);
 
-  const PAGE_SIZE = 8;
+  const PAGE_SIZE = 24;
 
-  // Cached First 8 Files for Selected Group (3-min freshness)
+  // Cached First 24 Files for Selected Group (3-min freshness)
   const fileScope = `group-files:${selectedGroupId || "none"}:${activeMemberFilter?.id || "all"}`;
   const cachedGroupFiles = useMemo(
     () => (selectedGroupId ? readUserCache<FileItem[]>(userId, fileScope, CACHE_TTL.FILE_LIST_MS) : undefined),
