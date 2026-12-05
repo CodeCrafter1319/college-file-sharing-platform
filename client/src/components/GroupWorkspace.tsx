@@ -684,7 +684,7 @@ export function GroupWorkspace({
         {isLoadingFiles ? (
           viewMode === "grid" ? (
             <div className="workspace-file-grid">
-              {Array.from({ length: 12 }).map((_, idx) => (
+              {Array.from({ length: 8 }).map((_, idx) => (
                 <FileCardSkeleton key={`skel-grid-${idx}`} />
               ))}
             </div>
@@ -822,7 +822,7 @@ export function GroupWorkspace({
               )}
             </button>
           </div>
-        ) : processedFiles.length > 24 || canViewLess ? (
+        ) : processedFiles.length > 8 || canViewLess ? (
           <div className="workspace-load-more-sentinel">
             {canViewLess && onViewLess && (
               <button
