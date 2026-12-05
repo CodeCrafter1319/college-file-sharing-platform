@@ -9,6 +9,8 @@ import { NotFoundPage } from "./pages/NotFoundPage";
 import { AdminPage } from "./pages/AdminPage";
 import { AccountPage } from "./pages/AccountPage";
 import { AIStudyPage } from "./pages/AIStudyPage";
+import { PublicPageView, PublicPageRoute } from "./pages/PublicPages";
+import { FeedbackWidget } from "./components/FeedbackWidget";
 import { ToastProvider, useToast } from "./components/Toast/ToastContext";
 
 // Authenticated Application Components
@@ -659,7 +661,60 @@ export function AppContent() {
   // ==============================================================
   const normalizedPath = currentPath.toLowerCase().replace(/\/+$/, "") || "/";
 
+  const PUBLIC_PAGE_META: Record<PublicPageRoute, { title: string; description: string }> = {
+    "/feedback": {
+      title: "Feedback & Support | FileShare",
+      description: "Report a bug, suggest a feature, or contact FileShare support without needing an account.",
+    },
+    "/about": {
+      title: "About FileShare | Private Academic File Sharing",
+      description: "Learn how FileShare helps study groups organize files, preview documents, and study with AI.",
+    },
+    "/contact": {
+      title: "Contact & Support | FileShare",
+      description: "Get in touch with FileShare support or submit a technical bug report.",
+    },
+    "/privacy-policy": {
+      title: "Privacy Policy | FileShare",
+      description: "How FileShare stores and processes account, group, file, AI study, and feedback data.",
+    },
+    "/terms": {
+      title: "Terms of Service | FileShare",
+      description: "Terms of use for FileShare academic workspaces and public support services.",
+    },
+    "/faq": {
+      title: "Frequently Asked Questions | FileShare",
+      description: "Answers to common questions about FileShare groups, private storage, AI study notes, and feedback.",
+    },
+    "/docs": {
+      title: "Documentation & Guide | FileShare",
+      description: "Step-by-step guide to creating groups, uploading files, and using AI Study Notes in FileShare.",
+    },
+  };
+
+  const isPublicInfoRoute = normalizedPath in PUBLIC_PAGE_META;
+
   useEffect(() => {
+    const upsertMeta = (name: string, content: string) => {
+      let el = document.querySelector(`meta[name="${name}"]`) as HTMLMetaElement | null;
+      if (!el) {
+        el = document.createElement("meta");
+        el.name = name;
+        document.head.appendChild(el);
+      }
+      el.content = content;
+    };
+
+    const isPublicIndexable = normalizedPath === "/" || isPublicInfoRoute;
+    upsertMeta("robots", isPublicIndexable ? "index, follow" : "noindex, nofollow");
+
+    if (isPublicInfoRoute) {
+      const meta = PUBLIC_PAGE_META[normalizedPath as PublicPageRoute];
+      document.title = meta.title;
+      upsertMeta("description", meta.description);
+      return;
+    }
+
     if (normalizedPath.startsWith("/ai-study/") || normalizedPath.startsWith("/app/preview/")) {
       return; // Managed by AIStudyPage / StandaloneFilePreview
     }
@@ -676,9 +731,41 @@ export function AppContent() {
     } else if (normalizedPath === "/register") {
       document.title = "Register | FileShare";
     } else {
-      document.title = "FileShare";
+      document.title = "FileShare — Private Academic File Sharing";
+      upsertMeta("description", "Private collaborative file sharing, fast document previews, and AI study notes for academic groups.");
     }
-  }, [normalizedPath, currentGroup?.name, previewFile?.originalName]);
+  }, [normalizedPath, isPublicInfoRoute, currentGroup?.name, previewFile?.originalName]);
+
+  const hasBlockingModal = Boolean(
+    createGroupOpen ||
+      joinGroupOpen ||
+      uploadOpen ||
+      previewFile ||
+      fileToDelete ||
+      isDeleteGroupModalOpen ||
+      settingsOpen ||
+      notificationsOpen
+  );
+
+  // 1b. PUBLIC INFO & SUPPORT ROUTES (Accessible without login)
+  if (isPublicInfoRoute) {
+    return (
+      <>
+        <PageLoadingBar active={isPageLoading} />
+        <div key={`public-${normalizedPath}`} className="page-transition-wrap">
+          <PublicPageView
+            route={normalizedPath as PublicPageRoute}
+            user={user}
+            isAuthenticated={isAuthenticated}
+            onNavigate={navigate}
+          />
+        </div>
+        {normalizedPath !== "/feedback" && (
+          <FeedbackWidget user={user} currentPath={currentPath} onNavigate={navigate} />
+        )}
+      </>
+    );
+  }
 
   // 1. PUBLIC ROUTE: Landing Page ('/') — redirect logged-in users directly to '/app'
   if (normalizedPath === "/") {
@@ -695,6 +782,7 @@ export function AppContent() {
             isAuthenticated={isAuthenticated}
           />
         </div>
+        <FeedbackWidget user={user} currentPath={currentPath} onNavigate={navigate} />
       </>
     );
   }
@@ -803,6 +891,7 @@ export function AppContent() {
             onBackToFiles={() => navigate("/app")}
           />
         </div>
+        <FeedbackWidget user={user} currentPath={currentPath} onNavigate={navigate} />
       </>
     );
   }
@@ -1014,6 +1103,12 @@ export function AppContent() {
           onClose={() => setNotificationsOpen(false)}
         />
         </div>
+        <FeedbackWidget
+          user={user}
+          currentPath={currentPath}
+          onNavigate={navigate}
+          hidden={hasBlockingModal}
+        />
       </>
     );
   }

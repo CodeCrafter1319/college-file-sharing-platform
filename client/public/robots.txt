@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+Allow: /about
+Allow: /contact
+Allow: /feedback
+Allow: /privacy-policy
+Allow: /terms
+Allow: /faq
+Allow: /docs
+
+Disallow: /app
+Disallow: /admin
+Disallow: /account
+Disallow: /ai-study
+Disallow: /api
+
+Sitemap: /sitemap.xml

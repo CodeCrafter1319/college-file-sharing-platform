@@ -24,6 +24,7 @@ const userRoutes = require('./routes/userRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const hierarchyRoutes = require('./routes/hierarchyRoutes');
 const aiRoutes = require('./routes/aiRoutes');
+const feedbackRoutes = require('./routes/feedbackRoutes');
 const { startAIWorker, stopAIWorker } = require('./services/aiQueue');
 
 const app = express();
@@ -66,6 +67,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/hierarchy', hierarchyRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/feedback', feedbackRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {

@@ -1038,6 +1038,22 @@ export const api = {
     return res.json();
   },
 
+  submitFeedback: async (formData: FormData): Promise<{
+    success: boolean;
+    referenceId: string;
+    status: string;
+    emailDeliveryStatus: string;
+    message: string;
+  }> => {
+    const res = await fetch(`${API_URL}/feedback`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: formData,
+    });
+    if (!res.ok) throw new Error(await getError(res));
+    return res.json();
+  },
+
   getAdminStorage: async (): Promise<AdminStorageTelemetry> => {
     const res = await fetch(`${API_URL}/admin/storage`, { headers: getHeaders() });
     if (!res.ok) throw new Error(await getError(res));

@@ -815,6 +815,17 @@ export function LandingPage({ onNavigate, isAuthenticated }: LandingPageProps) {
               </div>
 
               <div className="footer-column">
+                <span className="footer-heading">Resources &amp; Legal</span>
+                <button type="button" onClick={() => onNavigate("/docs")}>Documentation</button>
+                <button type="button" onClick={() => onNavigate("/faq")}>FAQ</button>
+                <button type="button" onClick={() => onNavigate("/about")}>About</button>
+                <button type="button" onClick={() => onNavigate("/feedback")}>Feedback &amp; Support</button>
+                <button type="button" onClick={() => onNavigate("/contact")}>Contact</button>
+                <button type="button" onClick={() => onNavigate("/privacy-policy")}>Privacy Policy</button>
+                <button type="button" onClick={() => onNavigate("/terms")}>Terms of Service</button>
+              </div>
+
+              <div className="footer-column">
                 <span className="footer-heading">Account</span>
                 <button type="button" onClick={() => onNavigate("/login")}>Sign In</button>
                 <button type="button" onClick={() => onNavigate("/register")}>Create Account</button>
