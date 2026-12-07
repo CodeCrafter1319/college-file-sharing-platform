@@ -175,13 +175,17 @@ html.landing-paused .fs-landing-root *:after {
 .fs-landing-root .chip {
   display: inline-flex;
   align-items: center;
-  height: 28px;
+  justify-content: center;
+  min-height: 28px;
   padding: 0 12px;
   border-radius: 99px;
   border: 1px solid #303030;
   background: #212121;
   color: #AAAAAA;
   font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 
@@ -238,22 +242,24 @@ html.landing-paused .fs-landing-root *:after {
   align-items: stretch;
 }
 
-/* Hero */
-.fs-landing-root .spot {
-  position: absolute;
+/* Global Cursor Spotlight (rendered via portal to span entire landing page) */
+.fs-landing-spot {
+  position: fixed;
   left: 0;
   top: 0;
+  z-index: 25;
   width: 620px;
   height: 620px;
   margin: -310px 0 0 -310px;
-  background: radial-gradient(circle, rgba(255, 122, 26, .16), transparent 62%);
+  background: radial-gradient(circle, rgba(255, 122, 26, .14), transparent 62%);
+  mix-blend-mode: screen;
   opacity: 0;
   transition: opacity .5s;
   will-change: transform;
   pointer-events: none;
 }
 
-.fs-landing-root .spot.on {
+.fs-landing-spot.on {
   opacity: 1;
 }
 
@@ -262,16 +268,18 @@ html.landing-paused .fs-landing-root *:after {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 26%;
+  height: 44%;
   background: linear-gradient(
     to bottom,
-    color-mix(in srgb, #0B0B0B 0%, transparent) 0%,
-    color-mix(in srgb, #0B0B0B 5%, transparent) 20%,
-    color-mix(in srgb, #0B0B0B 20%, transparent) 40%,
-    color-mix(in srgb, #0B0B0B 40%, transparent) 55%,
-    color-mix(in srgb, #0B0B0B 65%, transparent) 70%,
-    color-mix(in srgb, #0B0B0B 89%, transparent) 85%,
-    color-mix(in srgb, #0B0B0B 100%, transparent) 96%
+    rgba(11, 11, 11, 0) 0%,
+    rgba(11, 11, 11, .04) 18%,
+    rgba(11, 11, 11, .14) 34%,
+    rgba(11, 11, 11, .30) 48%,
+    rgba(11, 11, 11, .50) 62%,
+    rgba(11, 11, 11, .72) 75%,
+    rgba(11, 11, 11, .88) 86%,
+    rgba(11, 11, 11, .97) 95%,
+    #0B0B0B 100%
   );
 }
 
@@ -296,6 +304,8 @@ html.landing-paused .fs-landing-root *:after {
   position: absolute;
   inset: 0;
   --wm: 1;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 58%, rgba(0, 0, 0, .55) 78%, rgba(0, 0, 0, .18) 91%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 58%, rgba(0, 0, 0, .55) 78%, rgba(0, 0, 0, .18) 91%, transparent 100%);
 }
 
 .fs-landing-root .pl {
@@ -705,8 +715,12 @@ html.landing-paused .fs-landing-root *:after {
 
 .fs-landing-root .split {
   display: grid;
-  grid-template-columns: 200px 1fr;
-  gap: 18px;
+  grid-template-columns: 184px 1fr;
+  gap: 16px;
+}
+
+.fs-landing-root .split > div {
+  min-width: 0;
 }
 
 .fs-landing-root .gl {
@@ -746,7 +760,7 @@ html.landing-paused .fs-landing-root *:after {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 12px;
-  gap: 8px;
+  gap: 10px;
 }
 
 .fs-landing-root .fl {
@@ -1700,11 +1714,13 @@ html.landing-paused .fs-landing-root *:after {
     animation: none !important;
   }
   .fs-landing-root .pt,
-  .fs-landing-root .spot,
   .fs-landing-root .sind:after,
   .fs-landing-root .sc,
   .fs-landing-root .btn:after {
     animation: none;
+  }
+  .fs-landing-spot {
+    display: none;
   }
   .fs-landing-root .sc {
     transform: none;

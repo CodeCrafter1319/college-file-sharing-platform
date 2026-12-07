@@ -292,6 +292,7 @@ function renderAiOutputBody(
 export function LandingPage({ onNavigate, isAuthenticated }: LandingPageProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const topBtnRef = useRef<HTMLButtonElement>(null);
+  const spotRef = useRef<HTMLDivElement>(null);
   const aiDocRef = useRef<HTMLDivElement>(null);
 
   // Interactive demo & navigation states
@@ -735,9 +736,7 @@ export function LandingPage({ onNavigate, isAuthenticated }: LandingPageProps) {
       setMiniLoading(false);
     }
 
-    // Hero mouse spotlight, magnetic CTA buttons, card .spl glow, scatter 3D tilt
-    const heroEl = root.querySelector('#top') as HTMLElement | null;
-    const spotEl = root.querySelector('#spot') as HTMLElement | null;
+    // Page-wide mouse spotlight, magnetic CTA buttons, card .spl glow, scatter 3D tilt
     const scatGrid = scatEl?.querySelector('.grid') as HTMLElement | null;
     let hx = 0;
     let hy = 0;
@@ -748,22 +747,28 @@ export function LandingPage({ onNavigate, isAuthenticated }: LandingPageProps) {
     const hloop = () => {
       cx += (hx - cx) * 0.12;
       cy += (hy - cy) * 0.12;
-      if (spotEl) {
-        spotEl.style.transform = `translate3d(${cx.toFixed(1)}px,${cy.toFixed(1)}px,0)`;
+      if (spotRef.current) {
+        spotRef.current.style.transform = `translate3d(${cx.toFixed(1)}px,${cy.toFixed(1)}px,0)`;
       }
       spotRaf =
         Math.abs(hx - cx) + Math.abs(hy - cy) > 0.5 ? requestAnimationFrame(hloop) : 0;
     };
 
-    const onHeroMove = (e: PointerEvent) => {
-      if (!heroEl || !spotEl) return;
-      const r = heroEl.getBoundingClientRect();
-      hx = e.clientX - r.left;
-      hy = e.clientY - r.top;
-      spotEl.classList.add('on');
+    const onSpotMove = (e: PointerEvent) => {
+      const spotEl = spotRef.current;
+      if (!spotEl) return;
+      hx = e.clientX;
+      hy = e.clientY;
+      if (!spotEl.classList.contains('on')) {
+        cx = hx;
+        cy = hy;
+        spotEl.style.transform = `translate3d(${cx.toFixed(1)}px,${cy.toFixed(1)}px,0)`;
+        spotEl.classList.add('on');
+        return;
+      }
       if (!spotRaf) spotRaf = requestAnimationFrame(hloop);
     };
-    const onHeroLeave = () => spotEl?.classList.remove('on');
+    const onSpotLeave = () => spotRef.current?.classList.remove('on');
 
     const magCleanups: Array<() => void> = [];
     const onRootPointerMove = (e: PointerEvent) => {
@@ -788,8 +793,9 @@ export function LandingPage({ onNavigate, isAuthenticated }: LandingPageProps) {
     };
 
     if (fine && !rm) {
-      heroEl?.addEventListener('pointermove', onHeroMove);
-      heroEl?.addEventListener('pointerleave', onHeroLeave);
+      document.addEventListener('pointermove', onSpotMove, { passive: true });
+      document.addEventListener('mouseleave', onSpotLeave);
+      window.addEventListener('blur', onSpotLeave);
       root.querySelectorAll('.mag').forEach((node) => {
         const b = node as HTMLElement;
         const onMagMove = (e: PointerEvent) => {
@@ -888,8 +894,9 @@ export function LandingPage({ onNavigate, isAuthenticated }: LandingPageProps) {
       if (spotRaf) cancelAnimationFrame(spotRaf);
       if (scrollRaf) cancelAnimationFrame(scrollRaf);
 
-      heroEl?.removeEventListener('pointermove', onHeroMove);
-      heroEl?.removeEventListener('pointerleave', onHeroLeave);
+      document.removeEventListener('pointermove', onSpotMove);
+      document.removeEventListener('mouseleave', onSpotLeave);
+      window.removeEventListener('blur', onSpotLeave);
       magCleanups.forEach((fn) => fn());
       root.removeEventListener('pointermove', onRootPointerMove);
       scatEl?.removeEventListener('pointermove', onScatMove);
@@ -1063,7 +1070,6 @@ export function LandingPage({ onNavigate, isAuthenticated }: LandingPageProps) {
           <div className="pts" id="pts" />
           <div className="veil" />
           <div className="fade" />
-          <div className="spot" id="spot" />
         </div>
         <div className="fg">
           <div
@@ -1280,7 +1286,10 @@ export function LandingPage({ onNavigate, isAuthenticated }: LandingPageProps) {
                         key={`gn-${selectedGroup}`}
                         id="gn"
                         className="sw2"
-                        style={{ font: "600 18px 'Space Grotesk', sans-serif" }}
+                        style={{
+                          font: "600 16px/1.25 'Space Grotesk', sans-serif",
+                          minWidth: 0,
+                        }}
                       >
                         {activeGroup.name}
                       </b>
@@ -2119,16 +2128,19 @@ export function LandingPage({ onNavigate, isAuthenticated }: LandingPageProps) {
 
       {typeof document !== 'undefined' &&
         createPortal(
-          <button
-            ref={topBtnRef}
-            type="button"
-            className="fs-landing-top"
-            id="topBtn"
-            aria-label="Back to top"
-            onClick={handleBackToTop}
-          >
-            ↑
-          </button>,
+          <>
+            <div ref={spotRef} className="fs-landing-spot" id="spot" aria-hidden="true" />
+            <button
+              ref={topBtnRef}
+              type="button"
+              className="fs-landing-top"
+              id="topBtn"
+              aria-label="Back to top"
+              onClick={handleBackToTop}
+            >
+              ↑
+            </button>
+          </>,
           document.body
         )}
     </div>
