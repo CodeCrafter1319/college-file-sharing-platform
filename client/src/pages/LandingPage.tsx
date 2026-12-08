@@ -2110,6 +2110,36 @@ export function LandingPage({ onNavigate, isAuthenticated }: LandingPageProps) {
               </a>
             </div>
             <div>
+              <div className="th">Resources &amp; Legal</div>
+              <a href="/docs" onClick={(e) => handleRouteLink(e, '/docs')}>
+                Documentation
+              </a>
+              <br />
+              <a href="/faq" onClick={(e) => handleRouteLink(e, '/faq')}>
+                FAQ
+              </a>
+              <br />
+              <a href="/about" onClick={(e) => handleRouteLink(e, '/about')}>
+                About
+              </a>
+              <br />
+              <a href="/feedback" onClick={(e) => handleRouteLink(e, '/feedback')}>
+                Feedback &amp; Support
+              </a>
+              <br />
+              <a href="/contact" onClick={(e) => handleRouteLink(e, '/contact')}>
+                Contact
+              </a>
+              <br />
+              <a href="/privacy-policy" onClick={(e) => handleRouteLink(e, '/privacy-policy')}>
+                Privacy Policy
+              </a>
+              <br />
+              <a href="/terms" onClick={(e) => handleRouteLink(e, '/terms')}>
+                Terms of Service
+              </a>
+            </div>
+            <div>
               <div className="th">Account</div>
               <a href={signInTarget} onClick={(e) => handleRouteLink(e, signInTarget)}>
                 Sign In
