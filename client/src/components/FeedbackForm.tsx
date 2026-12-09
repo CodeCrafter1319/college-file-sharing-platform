@@ -3,7 +3,9 @@ import {
   Bug,
   Lightbulb,
   MessageSquare,
-  Upload,
+  Paperclip,
+  Image as ImageIcon,
+  Send,
   X,
   CheckCircle2,
   AlertCircle,
@@ -12,19 +14,21 @@ import { api, User } from "../services/api";
 import { useToast } from "./Toast/ToastContext";
 
 export type FeedbackCategory = "bug" | "feature" | "general";
-export type BugSeverity = "Low" | "Medium" | "High" | "Critical";
 
 interface FeedbackFormProps {
   user?: User | null;
   currentRoute?: string;
   initialCategory?: FeedbackCategory;
+  allowGeneral?: boolean;
+  onCategoryChange?: (category: FeedbackCategory) => void;
   onSuccess?: (res: { referenceId: string; message: string }) => void;
-  onCancel?: () => void;
-  compact?: boolean;
+  onDone?: () => void;
+  doneLabel?: string;
 }
 
 const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const MAX_DETAILS_LENGTH = 500;
 const APP_VERSION = "1.0.0";
 
 function detectSafeTechContext(route: string) {
@@ -65,57 +69,48 @@ function detectSafeTechContext(route: string) {
     browserInfo: browser,
     operatingSystem: os,
     screenDimensions: `${window.innerWidth}x${window.innerHeight}`,
-    currentRoute: route || window.location.pathname,
+    currentRoute: route || "/feedback",
     appVersion: APP_VERSION,
   };
 }
 
 export function FeedbackForm({
   user,
-  currentRoute = "/",
+  currentRoute = "/feedback",
   initialCategory = "bug",
+  allowGeneral = true,
+  onCategoryChange,
   onSuccess,
-  onCancel,
-  compact = false,
+  onDone,
+  doneLabel = "Done",
 }: FeedbackFormProps) {
   const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [category, setCategory] = useState<FeedbackCategory>(initialCategory);
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [email, setEmail] = useState(() => user?.email || "");
-  const [severity, setSeverity] = useState<BugSeverity>("Medium");
-  const [tryingToDo, setTryingToDo] = useState("");
-  const [reproductionSteps, setReproductionSteps] = useState("");
-  const [expectedBehaviour, setExpectedBehaviour] = useState("");
-  const [actualBehaviour, setActualBehaviour] = useState("");
-  const [featureProblem, setFeatureProblem] = useState("");
-  const [featureUseCase, setFeatureUseCase] = useState("");
+  const normalizedInitial: FeedbackCategory =
+    !allowGeneral && initialCategory === "general" ? "bug" : initialCategory;
 
+  const [category, setCategory] = useState<FeedbackCategory>(normalizedInitial);
+  const [primaryText, setPrimaryText] = useState("");
+  const [detailsText, setDetailsText] = useState("");
   const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
   const [screenshotPreview, setScreenshotPreview] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
 
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [primaryError, setPrimaryError] = useState("");
+  const [screenshotError, setScreenshotError] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
 
   useEffect(() => {
-    setCategory(initialCategory);
-  }, [initialCategory]);
-
-  useEffect(() => {
-    if (user?.email && !email) {
-      setEmail(user.email);
-    }
-  }, [user?.email, email]);
+    const next = !allowGeneral && initialCategory === "general" ? "bug" : initialCategory;
+    setCategory(next);
+  }, [initialCategory, allowGeneral]);
 
   useEffect(() => {
     return () => {
-      if (screenshotPreview) {
-        URL.revokeObjectURL(screenshotPreview);
-      }
+      if (screenshotPreview) URL.revokeObjectURL(screenshotPreview);
     };
   }, [screenshotPreview]);
 
@@ -124,96 +119,82 @@ export function FeedbackForm({
     [currentRoute]
   );
 
-  const clearFieldError = (key: string) => {
-    setErrors((prev) => {
-      if (!prev[key]) return prev;
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
-    if (submitError) setSubmitError("");
+  const selectCategory = (next: FeedbackCategory) => {
+    setCategory(next);
+    setPrimaryError("");
+    setSubmitError("");
+    onCategoryChange?.(next);
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!ALLOWED_MIME_TYPES.has((file.type || "").toLowerCase())) {
-      setErrors((prev) => ({
-        ...prev,
-        screenshot: "Only PNG, JPG, or WebP images are allowed.",
-      }));
-      e.target.value = "";
+  const applyScreenshotFile = (file: File) => {
+    const mime = (file.type || "").toLowerCase();
+    if (!ALLOWED_MIME_TYPES.has(mime)) {
+      setScreenshotError("Only PNG, JPG, or WebP images are allowed.");
       return;
     }
-
     if (file.size > MAX_SCREENSHOT_BYTES) {
-      setErrors((prev) => ({
-        ...prev,
-        screenshot: "Screenshot must be 5 MB or smaller.",
-      }));
-      e.target.value = "";
+      setScreenshotError("Screenshot must be 5 MB or smaller.");
       return;
     }
-
-    clearFieldError("screenshot");
+    setScreenshotError("");
     if (screenshotPreview) URL.revokeObjectURL(screenshotPreview);
     setScreenshotFile(file);
     setScreenshotPreview(URL.createObjectURL(file));
   };
 
-  const handleRemoveScreenshot = () => {
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    applyScreenshotFile(file);
+  };
+
+  const handleRemoveScreenshot = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
     if (screenshotPreview) URL.revokeObjectURL(screenshotPreview);
     setScreenshotFile(null);
     setScreenshotPreview(null);
+    setScreenshotError("");
     if (fileInputRef.current) fileInputRef.current.value = "";
-    clearFieldError("screenshot");
   };
 
-  const validate = (): boolean => {
-    const nextErrors: Record<string, string> = {};
-    const trimmedTitle = title.trim();
-    const trimmedDesc = description.trim();
-    const trimmedEmail = email.trim();
-
-    if (trimmedTitle.length < 3) {
-      nextErrors.title = "Please enter a title (at least 3 characters).";
-    }
-    if (trimmedDesc.length < 10) {
-      nextErrors.description = "Please provide more detail (at least 10 characters).";
-    }
-    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      nextErrors.email = "Please enter a valid email address.";
-    }
-
-    setErrors(nextErrors);
-    return Object.keys(nextErrors).length === 0;
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) applyScreenshotFile(file);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
-    setSubmitError("");
 
-    if (!validate()) return;
+    const trimmedPrimary = primaryText.trim();
+    const trimmedDetails = detailsText.trim();
+
+    setSubmitError("");
+    if (trimmedPrimary.length < 3) {
+      setPrimaryError(
+        category === "feature"
+          ? "Please enter your feature idea (at least 3 characters)."
+          : "Please enter a short description (at least 3 characters)."
+      );
+      return;
+    }
 
     setSubmitting(true);
     try {
       const formData = new FormData();
       formData.append("category", category);
-      formData.append("title", title.trim());
-      formData.append("description", description.trim());
-      if (email.trim()) formData.append("email", email.trim());
+      formData.append("title", trimmedPrimary);
+      formData.append("description", trimmedDetails || trimmedPrimary);
+
+      if (user?.email) {
+        formData.append("email", user.email);
+      }
 
       if (category === "bug") {
-        formData.append("severity", severity);
-        if (tryingToDo.trim()) formData.append("tryingToDo", tryingToDo.trim());
-        if (reproductionSteps.trim()) formData.append("reproductionSteps", reproductionSteps.trim());
-        if (expectedBehaviour.trim()) formData.append("expectedBehaviour", expectedBehaviour.trim());
-        if (actualBehaviour.trim()) formData.append("actualBehaviour", actualBehaviour.trim());
-      } else if (category === "feature") {
-        if (featureProblem.trim()) formData.append("featureProblem", featureProblem.trim());
-        if (featureUseCase.trim()) formData.append("featureUseCase", featureUseCase.trim());
+        formData.append("severity", "Medium");
       }
 
       formData.append("browserInfo", techContext.browserInfo);
@@ -248,50 +229,49 @@ export function FeedbackForm({
     }
   };
 
-  const handleResetForAnother = () => {
+  const handleReset = () => {
     setSubmittedRef(null);
-    setTitle("");
-    setDescription("");
-    setTryingToDo("");
-    setReproductionSteps("");
-    setExpectedBehaviour("");
-    setActualBehaviour("");
-    setFeatureProblem("");
-    setFeatureUseCase("");
-    handleRemoveScreenshot();
-    setErrors({});
+    setPrimaryText("");
+    setDetailsText("");
+    setPrimaryError("");
     setSubmitError("");
+    handleRemoveScreenshot();
   };
 
   if (submittedRef) {
+    const typeLabel =
+      category === "bug"
+        ? "bug report"
+        : category === "feature"
+        ? "suggestion"
+        : "feedback";
+
     return (
       <div className="fs-feedback-success-card" role="status">
         <div className="fs-feedback-success-icon">
           <CheckCircle2 size={32} />
         </div>
         <h3>Thank you for helping improve FileShare!</h3>
-        <p>
-          Your report has been received and stored securely for review.
-        </p>
+        <p>Your {typeLabel} has been saved and forwarded for review.</p>
         <div className="fs-feedback-ref-pill">
-          <span>Submission Reference ID</span>
+          <span>Reference ID</span>
           <strong>{submittedRef}</strong>
         </div>
         <div className="fs-feedback-success-actions">
           <button
             type="button"
             className="fs-fb-btn-secondary"
-            onClick={handleResetForAnother}
+            onClick={handleReset}
           >
             Submit Another
           </button>
-          {onCancel && (
+          {onDone && (
             <button
               type="button"
               className="fs-fb-btn-primary"
-              onClick={onCancel}
+              onClick={onDone}
             >
-              Done
+              {doneLabel}
             </button>
           )}
         </div>
@@ -299,288 +279,183 @@ export function FeedbackForm({
     );
   }
 
+  const firstFieldLabel =
+    category === "feature" ? "Feature Ideas *" : "Short Description *";
+
+  const firstFieldPlaceholder =
+    category === "bug"
+      ? "e.g. File preview is not working for PDFs."
+      : category === "feature"
+      ? "e.g. Add keyboard shortcuts or custom tags for study files."
+      : "e.g. Share your thoughts or feedback about FileShare.";
+
   return (
-    <form className={`fs-feedback-form ${compact ? "is-compact" : ""}`} onSubmit={handleSubmit} noValidate>
-      {/* Category Segmented Controls */}
-      <div className="fs-fb-field">
-        <label className="fs-fb-label">Category *</label>
-        <div className="fs-fb-category-grid" role="radiogroup" aria-label="Feedback category">
+    <form className="fs-fb-page-form" onSubmit={handleSubmit} noValidate>
+      {/* Segmented Pill Toggle */}
+      <div className="fs-fb-segmented-wrap">
+        <div
+          className={`fs-fb-segmented ${allowGeneral ? "is-three" : ""}`}
+          role="tablist"
+          aria-label="Feedback category"
+        >
           <button
             type="button"
-            role="radio"
-            aria-checked={category === "bug"}
-            className={`fs-fb-cat-btn ${category === "bug" ? "active" : ""}`}
-            onClick={() => setCategory("bug")}
+            role="tab"
+            aria-selected={category === "bug"}
+            className={`fs-fb-seg-btn ${category === "bug" ? "active" : ""}`}
+            onClick={() => selectCategory("bug")}
           >
             <Bug size={16} />
             <span>Report a Bug</span>
           </button>
+
           <button
             type="button"
-            role="radio"
-            aria-checked={category === "feature"}
-            className={`fs-fb-cat-btn ${category === "feature" ? "active" : ""}`}
-            onClick={() => setCategory("feature")}
+            role="tab"
+            aria-selected={category === "feature"}
+            className={`fs-fb-seg-btn ${category === "feature" ? "active" : ""}`}
+            onClick={() => selectCategory("feature")}
           >
             <Lightbulb size={16} />
-            <span>Suggest a Feature</span>
+            <span>Suggestions</span>
           </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={category === "general"}
-            className={`fs-fb-cat-btn ${category === "general" ? "active" : ""}`}
-            onClick={() => setCategory("general")}
-          >
-            <MessageSquare size={16} />
-            <span>General Feedback</span>
-          </button>
+
+          {allowGeneral && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={category === "general"}
+              className={`fs-fb-seg-btn ${category === "general" ? "active" : ""}`}
+              onClick={() => selectCategory("general")}
+            >
+              <MessageSquare size={16} />
+              <span>General Feedback</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Title */}
-      <div className="fs-fb-field">
-        <label className="fs-fb-label" htmlFor="fb-title">
-          {category === "feature" ? "Feature title *" : "Title *"}
+      {/* First Field */}
+      <div className="fs-fb-page-field">
+        <label htmlFor="fs-fb-primary" className="fs-fb-page-label">
+          {firstFieldLabel}
         </label>
         <input
-          id="fb-title"
+          id="fs-fb-primary"
           type="text"
-          className={`fs-fb-input ${errors.title ? "has-error" : ""}`}
-          placeholder={
-            category === "bug"
-              ? "e.g., Upload modal closes without showing error"
-              : category === "feature"
-              ? "e.g., Add folder organization inside groups"
-              : "Brief summary of your feedback"
-          }
-          value={title}
-          maxLength={160}
+          className={`fs-fb-page-input ${primaryError ? "has-error" : ""}`}
+          value={primaryText}
           onChange={(e) => {
-            setTitle(e.target.value);
-            clearFieldError("title");
+            setPrimaryText(e.target.value);
+            if (primaryError) setPrimaryError("");
+            if (submitError) setSubmitError("");
           }}
+          placeholder={firstFieldPlaceholder}
+          maxLength={160}
+          required
         />
-        {errors.title && <span className="fs-fb-error">{errors.title}</span>}
+        {primaryError && <span className="fs-fb-error">{primaryError}</span>}
       </div>
 
-      {/* Description */}
-      <div className="fs-fb-field">
-        <label className="fs-fb-label" htmlFor="fb-description">
-          {category === "feature" ? "Feature description *" : "Description *"}
+      {/* Second Field: Additional Details (Optional) */}
+      <div className="fs-fb-page-field">
+        <label htmlFor="fs-fb-details" className="fs-fb-page-label">
+          Additional Details (Optional)
         </label>
         <textarea
-          id="fb-description"
-          rows={3}
-          className={`fs-fb-textarea ${errors.description ? "has-error" : ""}`}
-          placeholder={
-            category === "bug"
-              ? "Describe what went wrong in detail..."
-              : category === "feature"
-              ? "Describe how this feature should work..."
-              : "Share your thoughts, suggestions, or questions..."
-          }
-          value={description}
-          maxLength={5000}
-          onChange={(e) => {
-            setDescription(e.target.value);
-            clearFieldError("description");
-          }}
+          id="fs-fb-details"
+          className="fs-fb-page-textarea"
+          rows={4}
+          maxLength={MAX_DETAILS_LENGTH}
+          value={detailsText}
+          onChange={(e) => setDetailsText(e.target.value.slice(0, MAX_DETAILS_LENGTH))}
+          placeholder="Tell us more about the issue or your suggestion..."
         />
-        {errors.description && <span className="fs-fb-error">{errors.description}</span>}
+        <div className="fs-fb-char-count">
+          {detailsText.length} / {MAX_DETAILS_LENGTH}
+        </div>
       </div>
 
-      {/* Conditional Bug Fields */}
-      {category === "bug" && (
-        <div className="fs-fb-conditional-box">
-          <div className="fs-fb-row-2">
-            <div className="fs-fb-field">
-              <label className="fs-fb-label" htmlFor="fb-severity">Severity</label>
-              <select
-                id="fb-severity"
-                className="fs-fb-select"
-                value={severity}
-                onChange={(e) => setSeverity(e.target.value as BugSeverity)}
-              >
-                <option value="Low">Low</option>
-                <option value="Medium">Medium</option>
-                <option value="High">High</option>
-                <option value="Critical">Critical</option>
-              </select>
-            </div>
-            <div className="fs-fb-field">
-              <label className="fs-fb-label" htmlFor="fb-trying">What were you trying to do?</label>
-              <input
-                id="fb-trying"
-                type="text"
-                className="fs-fb-input"
-                placeholder="e.g., Previewing a PDF in group workspace"
-                value={tryingToDo}
-                maxLength={1000}
-                onChange={(e) => setTryingToDo(e.target.value)}
-              />
-            </div>
-          </div>
+      {/* Screenshot Dropzone */}
+      <div className="fs-fb-page-field">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          onChange={handleFileInputChange}
+          style={{ display: "none" }}
+          aria-label="Attach a screenshot"
+        />
 
-          <div className="fs-fb-field">
-            <label className="fs-fb-label" htmlFor="fb-steps">Steps to reproduce</label>
-            <textarea
-              id="fb-steps"
-              rows={2}
-              className="fs-fb-textarea"
-              placeholder="1. Go to... 2. Click... 3. Observe..."
-              value={reproductionSteps}
-              maxLength={3000}
-              onChange={(e) => setReproductionSteps(e.target.value)}
-            />
-          </div>
-
-          <div className="fs-fb-row-2">
-            <div className="fs-fb-field">
-              <label className="fs-fb-label" htmlFor="fb-expected">Expected behaviour</label>
-              <input
-                id="fb-expected"
-                type="text"
-                className="fs-fb-input"
-                placeholder="What should have happened"
-                value={expectedBehaviour}
-                maxLength={1500}
-                onChange={(e) => setExpectedBehaviour(e.target.value)}
-              />
-            </div>
-            <div className="fs-fb-field">
-              <label className="fs-fb-label" htmlFor="fb-actual">Actual behaviour</label>
-              <input
-                id="fb-actual"
-                type="text"
-                className="fs-fb-input"
-                placeholder="What actually happened"
-                value={actualBehaviour}
-                maxLength={1500}
-                onChange={(e) => setActualBehaviour(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="fs-fb-tech-strip">
-            <span>Auto-captured context:</span>
-            <code>{techContext.browserInfo}</code>
-            <code>{techContext.operatingSystem}</code>
-            <code>{techContext.screenDimensions}</code>
-            <code>{techContext.currentRoute}</code>
-          </div>
-        </div>
-      )}
-
-      {/* Conditional Feature Fields */}
-      {category === "feature" && (
-        <div className="fs-fb-conditional-box">
-          <div className="fs-fb-field">
-            <label className="fs-fb-label" htmlFor="fb-problem">Problem the feature would solve</label>
-            <textarea
-              id="fb-problem"
-              rows={2}
-              className="fs-fb-textarea"
-              placeholder="What workflow bottleneck or issue does this address?"
-              value={featureProblem}
-              maxLength={2000}
-              onChange={(e) => setFeatureProblem(e.target.value)}
-            />
-          </div>
-          <div className="fs-fb-field">
-            <label className="fs-fb-label" htmlFor="fb-usecase">Optional use-case / example</label>
-            <input
-              id="fb-usecase"
-              type="text"
-              className="fs-fb-input"
-              placeholder="e.g., Organizing semester notes by subject inside a study group"
-              value={featureUseCase}
-              maxLength={2000}
-              onChange={(e) => setFeatureUseCase(e.target.value)}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* Email & Screenshot Row */}
-      <div className="fs-fb-row-2">
-        <div className="fs-fb-field">
-          <label className="fs-fb-label" htmlFor="fb-email">
-            Email address {user ? "(prefilled)" : "(optional)"}
-          </label>
-          <input
-            id="fb-email"
-            type="email"
-            className={`fs-fb-input ${errors.email ? "has-error" : ""}`}
-            placeholder="you@example.com"
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              clearFieldError("email");
+        {!screenshotFile ? (
+          <div
+            role="button"
+            tabIndex={0}
+            className={`fs-fb-dropzone ${isDragging ? "is-dragging" : ""}`}
+            onClick={() => fileInputRef.current?.click()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                fileInputRef.current?.click();
+              }
             }}
-          />
-          {errors.email && <span className="fs-fb-error">{errors.email}</span>}
-        </div>
-
-        <div className="fs-fb-field">
-          <label className="fs-fb-label">Screenshot (PNG, JPG, WebP · max 5 MB)</label>
-          {screenshotPreview ? (
-            <div className="fs-fb-screenshot-preview">
-              <img src={screenshotPreview} alt="Screenshot preview" />
-              <span className="fs-fb-screenshot-name">{screenshotFile?.name}</span>
-              <button
-                type="button"
-                className="fs-fb-remove-shot"
-                onClick={handleRemoveScreenshot}
-                title="Remove screenshot"
-                aria-label="Remove screenshot"
-              >
-                <X size={14} />
-              </button>
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={handleDrop}
+          >
+            <div className="fs-fb-dropzone-center">
+              <Paperclip size={18} className="fs-fb-dropzone-clip" />
+              <div className="fs-fb-dropzone-text">
+                <div>
+                  <strong>Attach a Screenshot</strong> <span>(Optional)</span>
+                </div>
+                <small>Drag &amp; drop or click to upload</small>
+              </div>
             </div>
-          ) : (
-            <label className="fs-fb-upload-btn">
-              <Upload size={15} />
-              <span>Attach Screenshot</span>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={handleFileChange}
-                hidden
+            <span className="fs-fb-dropzone-thumb-icon" aria-hidden="true">
+              <ImageIcon size={17} />
+            </span>
+          </div>
+        ) : (
+          <div className="fs-fb-page-preview">
+            {screenshotPreview && (
+              <img
+                src={screenshotPreview}
+                alt="Attached screenshot preview"
+                className="fs-fb-page-preview-img"
               />
-            </label>
-          )}
-          {errors.screenshot && <span className="fs-fb-error">{errors.screenshot}</span>}
-        </div>
+            )}
+            <div className="fs-fb-page-preview-meta">
+              <strong>{screenshotFile.name}</strong>
+              <span>{(screenshotFile.size / 1024).toFixed(0)} KB</span>
+            </div>
+            <button
+              type="button"
+              className="fs-fb-page-preview-remove"
+              onClick={handleRemoveScreenshot}
+              aria-label="Remove screenshot"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        )}
+        {screenshotError && <span className="fs-fb-error">{screenshotError}</span>}
       </div>
 
       {submitError && (
-        <div className="fs-fb-submit-alert" role="alert">
+        <div className="fs-fb-submit-error" role="alert">
           <AlertCircle size={16} />
           <span>{submitError}</span>
         </div>
       )}
 
-      <div className="fs-fb-actions">
-        {onCancel && (
-          <button
-            type="button"
-            className="fs-fb-btn-secondary"
-            onClick={onCancel}
-            disabled={submitting}
-          >
-            Cancel
-          </button>
-        )}
-        <button
-          type="submit"
-          className="fs-fb-btn-primary"
-          disabled={submitting}
-        >
-          {submitting ? "Submitting..." : "Submit Feedback"}
-        </button>
-      </div>
+      <button type="submit" className="fs-fb-submit-pill" disabled={submitting}>
+        <Send size={16} />
+        <span>{submitting ? "Submitting..." : "Submit Feedback"}</span>
+      </button>
     </form>
   );
 }

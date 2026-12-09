@@ -97,6 +97,7 @@ router.post('/', feedbackLimiter, optionalAuth, runScreenshotUpload, async (req,
     const category = cleanText(req.body.category, 20).toLowerCase();
     const title = cleanText(req.body.title, 160);
     const description = cleanText(req.body.description, 5000);
+    const resolvedDescription = description || title;
     const rawEmail = cleanText(req.body.email, 200).toLowerCase();
     const email = rawEmail || (req.user?.email ? req.user.email.toLowerCase() : '');
 
@@ -104,10 +105,7 @@ router.post('/', feedbackLimiter, optionalAuth, runScreenshotUpload, async (req,
       return res.status(400).json({ message: 'Please choose a valid feedback category.' });
     }
     if (title.length < 3) {
-      return res.status(400).json({ message: 'Title must be at least 3 characters.' });
-    }
-    if (description.length < 10) {
-      return res.status(400).json({ message: 'Description must be at least 10 characters.' });
+      return res.status(400).json({ message: 'Please enter at least 3 characters for your feedback summary.' });
     }
     if (email && !validator.isEmail(email)) {
       return res.status(400).json({ message: 'Please enter a valid email address.' });
@@ -142,7 +140,7 @@ router.post('/', feedbackLimiter, optionalAuth, runScreenshotUpload, async (req,
     const actorKey = req.user?.id || req.ip || 'anon';
     const dedupeHash = crypto
       .createHash('sha256')
-      .update(`${actorKey}|${category}|${title.toLowerCase()}|${description.toLowerCase()}`)
+      .update(`${actorKey}|${category}|${title.toLowerCase()}|${resolvedDescription.toLowerCase()}`)
       .digest('hex');
 
     const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
@@ -184,7 +182,7 @@ router.post('/', feedbackLimiter, optionalAuth, runScreenshotUpload, async (req,
       referenceId,
       category,
       title,
-      description,
+      description: resolvedDescription,
       email,
       userId: req.user?.id || null,
       severity,

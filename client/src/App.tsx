@@ -10,6 +10,7 @@ import { AdminPage } from "./pages/AdminPage";
 import { AccountPage } from "./pages/AccountPage";
 import { AIStudyPage } from "./pages/AIStudyPage";
 import { PublicPageView, PublicPageRoute } from "./pages/PublicPages";
+import { FeedbackPage } from "./pages/FeedbackPage";
 import { FeedbackWidget } from "./components/FeedbackWidget";
 import { ToastProvider, useToast } from "./components/Toast/ToastContext";
 
@@ -664,7 +665,7 @@ export function AppContent() {
   const PUBLIC_PAGE_META: Record<PublicPageRoute, { title: string; description: string }> = {
     "/feedback": {
       title: "Feedback & Support | FileShare",
-      description: "Report a bug, suggest a feature, or contact FileShare support without needing an account.",
+      description: "Report a bug, share suggestions, or contact FileShare support without needing an account.",
     },
     "/about": {
       title: "About FileShare | Private Academic File Sharing",
@@ -720,6 +721,8 @@ export function AppContent() {
     }
     if (previewFile?.originalName) {
       document.title = `Preview - ${previewFile.originalName} | FileShare`;
+    } else if (normalizedPath === "/report-bug") {
+      document.title = "Report a Bug / Suggestions | FileShare";
     } else if (normalizedPath === "/account") {
       document.title = "Account Settings | FileShare";
     } else if (normalizedPath.startsWith("/admin")) {
@@ -746,6 +749,27 @@ export function AppContent() {
       settingsOpen ||
       notificationsOpen
   );
+
+  // 1a. DEDICATED REPORT A BUG / SUGGESTIONS PAGE ('/report-bug')
+  if (normalizedPath === "/report-bug") {
+    return (
+      <>
+        <PageLoadingBar active={isPageLoading} />
+        <div key="report-bug-page" className="page-transition-wrap">
+          <FeedbackPage
+            user={user}
+            isAuthenticated={isAuthenticated}
+            onNavigate={navigate}
+          />
+        </div>
+      </>
+    );
+  }
+
+  if (normalizedPath === "/support") {
+    navigate("/feedback", true);
+    return null;
+  }
 
   // 1b. PUBLIC INFO & SUPPORT ROUTES (Accessible without login)
   if (isPublicInfoRoute) {

@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { User } from "../services/api";
 import { FeedbackForm, FeedbackCategory } from "../components/FeedbackForm";
+import { Icon } from "../components/Icons";
+import WaveBackground from "../components/WaveBackground";
 
 export type PublicPageRoute =
   | "/feedback"
@@ -76,11 +78,9 @@ function PublicHeader({
         <button
           type="button"
           className="fs-public-brand"
-          onClick={() => onNavigate("/")}
+          onClick={() => onNavigate(isAuthenticated ? "/app" : "/")}
         >
-          <span className="fs-public-logo-badge">
-            <Folder size={18} />
-          </span>
+          <Icon name="folder" size={20} className="fs-public-brand-icon" />
           <span className="fs-public-brand-name">FileShare</span>
         </button>
 
@@ -185,6 +185,7 @@ export function PublicPageView({
 
   return (
     <div className="fs-public-page-root">
+      <WaveBackground />
       <PublicHeader
         currentRoute={route}
         isAuthenticated={isAuthenticated}
@@ -225,7 +226,7 @@ export function PublicPageView({
 
               <article className="fs-public-card">
                 <div className="fs-public-card-icon"><Lightbulb size={20} /></div>
-                <h2>Suggest a Feature</h2>
+                <h2>Suggestions</h2>
                 <p>
                   Share an idea that would improve study group collaboration, file organization,
                   or AI study workflows.
@@ -235,7 +236,7 @@ export function PublicPageView({
                   className="fs-public-card-action"
                   onClick={() => selectFeedbackSection("feature")}
                 >
-                  <span>Suggest a Feature</span>
+                  <span>Share a Suggestion</span>
                   <ArrowRight size={14} />
                 </button>
               </article>
@@ -268,6 +269,7 @@ export function PublicPageView({
                 user={user}
                 currentRoute="/feedback"
                 initialCategory={feedbackCategory}
+                onCategoryChange={setFeedbackCategory}
               />
             </section>
 
